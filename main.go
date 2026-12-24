@@ -3,6 +3,8 @@
 //	course-query                    open the page; it downloads once a day, or when asked to
 //	course-query -semester 1151     a particular semester
 //	course-query -download          write courses.js here, for opening index.html without a server
+//
+// Other programs can search the courses and read or change the timetable while it runs; see API.md.
 package main
 
 import (
@@ -20,7 +22,6 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
-	"time"
 )
 
 //go:embed index.html
@@ -47,12 +48,13 @@ func main() {
 	}
 }
 
-// store holds one semester's catalog, in memory and in the user's cache folder.
+// store holds one semester's catalog, in memory and in the user's cache folder, and the timetables made from it.
 type store struct {
 	semester string // "" for the latest
 	path     string
 	busy     sync.Mutex // held during a download
 	throttle *throttle
+	plans    planFiles
 	current  atomic.Pointer[Catalog]
 }
 
@@ -71,7 +73,13 @@ func newStore(semester string) (*store, error) {
 	} else if !semesterForm(name) {
 		return nil, fmt.Errorf("%q is not a semester; use a form such as 1151, 1152 or 114H", name)
 	}
-	s := &store{semester: semester, path: filepath.Join(dir, name+".json"), throttle: loadThrottle(dir)}
+	// Timetables are the user's own work, so they do not belong in a cache that may be cleared.
+	config, err := os.UserConfigDir()
+	if err != nil {
+		return nil, err
+	}
+	s := &store{semester: semester, path: filepath.Join(dir, name+".json"), throttle: loadThrottle(dir),
+		plans: planFiles{dir: filepath.Join(config, "course-query")}}
 	if b, err := os.ReadFile(s.path); err == nil {
 		c := new(Catalog)
 		if json.Unmarshal(b, c) == nil && len(c.Courses) > 0 {
@@ -141,51 +149,6 @@ func serve(s *store, port int, open bool) error {
 		openBrowser(url)
 	}
 	return http.Serve(listener, s.handler())
-}
-
-func (s *store) handler() http.Handler {
-	send := func(w http.ResponseWriter, status int, kind string, body []byte) {
-		w.Header().Set("Content-Type", kind+"; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(status)
-		w.Write(body)
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
-		send(w, http.StatusOK, "text/html", page)
-	})
-	mux.HandleFunc("GET /courses.js", func(w http.ResponseWriter, _ *http.Request) {
-		b, err := s.current.Load().script(true)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		send(w, http.StatusOK, "text/javascript", b)
-	})
-	mux.HandleFunc("POST /refresh", func(w http.ResponseWriter, _ *http.Request) {
-		c, err := s.refresh()
-		status, answer := http.StatusOK, any(c)
-		if err != nil {
-			var early *tooSoon
-			status = http.StatusBadGateway
-			if errors.As(err, &early) {
-				status = http.StatusTooManyRequests
-			}
-			log.Printf("No refresh: %v", err)
-			s.busy.Lock()
-			until := s.throttle.Until
-			s.busy.Unlock()
-			// until lets the page say when to try again, and keeps it quiet until then.
-			answer = map[string]string{"error": err.Error(), "until": until.Format(time.RFC3339)}
-		}
-		b, err := json.Marshal(answer)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		send(w, status, "application/json", b)
-	})
-	return mux
 }
 
 func openBrowser(url string) {

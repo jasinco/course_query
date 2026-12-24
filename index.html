@@ -217,7 +217,7 @@ dialog::backdrop{background:rgba(10,12,24,.55)}
   <p id="hint">按課程旁的＋加入課表。點選或拖曳空格，就只列出那些時段的課；按星期或節次可一次選整排。怕沒抽中，就把備選的課也加進來，再排志願序。</p>
   <div id="import">
     <button type="button" data-act="paste">匯入選課清單</button>
-    <p>帶入你在學校選課系統的課表或志願序。資料只在你的瀏覽器裡讀取。</p>
+    <p>帶入你在學校選課系統的課表或志願序。資料不會傳到網路上。</p>
   </div>
   <div id="plan">
     <section id="wishes" hidden><h3>登記志願</h3><p>上面的優先。時間重疊或同一門課的志願互為備選，不算衝堂。</p><ol id="ranked"></ol></section>
@@ -304,7 +304,7 @@ const deptName = d => DATA.depts[d] || d;
 
 /* ---- state ---- */
 const FILTERS = {q:'', level:'ug', dept:'', dim:'', req:'', credit:'', sort:'', seats:false, fit:false, open:false, within:false, tags:[], slots:[]};
-const S = {...structuredClone(FILTERS), plan:[], wish:[], view:'find'};
+const S = {...structuredClone(FILTERS), plan:[], wish:[], term:'', view:'find'};   // term: the semester that plan and wish are for, once saved by the server
 const adopt = o => { for (const k in S) if (o && typeof o[k] === typeof S[k] && Array.isArray(o[k]) === Array.isArray(S[k])) S[k] = o[k]; };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 let shown = PAGE, hits = [], undo = null, timer = 0;
@@ -506,7 +506,7 @@ function toast(msg, back) { undo = back || null; $('tmsg').textContent = msg; $(
 function refresh() {
   /* Redrawing replaces the button that was pressed, so put keyboard focus back on its successor. */
   const a = document.activeElement, box = a?.closest?.('#list,#plan,#info')?.id, {act, code} = a?.dataset || {};
-  ghost(null); drawBoard(); drawList(); save();
+  ghost(null); drawBoard(); drawList(); save(); send();
   if ($('dlg').open) info(BY.get($('dlg').dataset.code));
   if (box && act) document.querySelector(`#${box} [data-act="${act}"][data-code="${CSS.escape(code || '')}"]`)?.focus({preventScroll: true});
 }
@@ -696,18 +696,28 @@ function load(data) {
   $('chips').insertAdjacentHTML('beforeend', DATA.tags.map((t, i) => `<label class="chip"><input type="checkbox" id="tag${i}" data-tag="${esc(t)}">${esc(t)}</label>`).join(''));
   $('level').hidden = !count('level', 'gr');
   $('src').textContent = `${semester(DATA.semester)}人數為 ${asof()} 的資料。非官方工具，選課前請以學校系統為準。`;
-  $('pull').hidden = !DATA.live;
+  $('pull').hidden = !LIVE;
 }
 
-/* Only the page served by course-query can do this: the school site does not answer other web pages. */
+/* What follows needs the server in course-query. API.md describes it. */
+async function call(path, method = 'GET', body) {
+  const reply = await fetch(`api/${path}`, {method, ...(body && {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})});
+  return {ok: reply.ok, status: reply.status, data: await reply.json()};
+}
+const LIVE = !!DATA.live;
 let busy = false, retryAt = 0;
+async function renew() {
+  const {ok, data} = await call('catalog');
+  if (!ok) throw new Error(data.error);
+  load({...data, live: true}); fill(); refresh();
+}
 async function pull(quiet) {
   if (busy) return;
   busy = $('pull').disabled = true; $('pull').textContent = '更新中…';
   try {
-    const reply = await fetch('refresh', {method: 'POST'}), data = await reply.json();
-    if (!reply.ok) throw Object.assign(new Error(data.error), {until: Date.parse(data.until), early: reply.status === 429});
-    load({...data, live: true}); fill(); refresh();
+    const {ok, status, data} = await call('refresh', 'POST');
+    if (!ok) throw Object.assign(new Error(data.error), {until: Date.parse(data.until), early: status === 429});
+    await renew();
     if (!quiet) toast('已更新為最新人數');
   } catch (e) {
     /* The server spaces out its downloads and says when the next one may start. */
@@ -718,8 +728,50 @@ async function pull(quiet) {
   }
   busy = $('pull').disabled = false; $('pull').textContent = '更新資料';
 }
+
+/* The server keeps the timetable in a file that other programs can change too. Every version has a number, rev, and
+   the server refuses a change that was based on an older one. rev is -1 until the first version has been read. */
+let rev = -1, stored = '', refused = '', sending = false;
+const mine = () => JSON.stringify([S.plan.map(p => p[0]), S.wish]);
+async function send() {
+  const now = mine();
+  if (!LIVE || sending || rev < 0 || S.term !== DATA.semester || now === stored || now === refused) return;
+  const [courses, wishes] = JSON.parse(now);
+  sending = true;
+  try {
+    const {ok, status, data} = await call('plan', 'PUT', {semester: S.term, rev, courses, wishes});
+    if (ok) { rev = data.rev; stored = now; }
+    else if (status === 409) receive(data.plan);
+    else { refused = now; console.warn(data.error); toast('課表沒有存進電腦，只留在這個瀏覽器裡'); }
+  } catch (e) { console.warn(e); sending = false; return; }   // the server has stopped; watch() tries again
+  sending = false;
+  send();
+}
+function receive(p) {
+  const moved = S.term && S.term !== p.semester, at = c => p.courses.indexOf(c);
+  rev = p.rev; S.term = p.semester; stored = JSON.stringify([p.courses, p.wishes]);
+  if (stored === mine()) return save();
+  const plan = extend(S.plan.filter(x => at(x[0]) >= 0), p.courses.filter(c => !inPlan(c))).sort((a, b) => at(a[0]) - at(b[0]));
+  setPlan(plan, moved ? `課表已換成 ${p.semester} 學期的` : '課表已在別處更新', p.wishes);
+}
+async function watch() {
+  if (!LIVE || busy || sending || document.visibilityState !== 'visible') return;
+  try {
+    const {ok, data: now} = await call('status');
+    if (!ok || busy || sending) return;
+    if (now.asof !== DATA.asof || now.semester !== DATA.semester) await renew();
+    if (now.planRev !== rev || S.term !== DATA.semester) {
+      const {ok, data: p} = await call('plan');
+      if (!ok || sending) return;
+      /* Nothing saved yet: a timetable that this browser already has for the semester becomes the first version. */
+      if (!p.rev && S.plan.length && (!S.term || S.term === p.semester)) { S.term = p.semester; rev = 0; stored = ''; }
+      else receive(p);
+    }
+    send();
+  } catch {}
+}
 /* Downloads happen on the button, or by themselves once a day: when the data is from an earlier date than today. */
-const pullIfOld = () => { if (DATA.live && Date.now() >= retryAt && document.visibilityState === 'visible' && new Date(DATA.asof).toDateString() !== new Date().toDateString()) pull(true); };
+const pullIfOld = () => { if (LIVE && Date.now() >= retryAt && document.visibilityState === 'visible' && new Date(DATA.asof).toDateString() !== new Date().toDateString()) pull(true); };
 
 const start = kept => {
   try { adopt(JSON.parse(localStorage.getItem(KEY))); } catch {}
@@ -727,6 +779,7 @@ const start = kept => {
   S.wish = S.wish.filter(inPlan);
   load(DATA); fill(); view(S.view === 'board' ? 'board' : 'find'); drawBoard(); drawList();
   pullIfOld(); setInterval(pullIfOld, 60e3); document.addEventListener('visibilitychange', pullIfOld);
+  watch(); setInterval(watch, 3000); document.addEventListener('visibilitychange', watch);
 };
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({S}));
