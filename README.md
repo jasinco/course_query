@@ -110,7 +110,7 @@ cd plugins/firefox && zip -r ../../course-query.xpi .
 推送版本標籤後，GitHub Actions 會在 Linux、macOS 和 Windows 上測試，再編譯各平台的執行檔、打包外掛並建立 Release：
 
 ```sh
-git tag v0.2.0
+git tag -m v0.2.0 v0.2.0
 git push origin v0.2.0
 ```
 
