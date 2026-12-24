@@ -1,0 +1,115 @@
+import {createMemo, createSignal, createStore} from 'solid-js';
+import {CLASSES, LIVE, catalog, courseOf, fold, type Course} from './catalog';
+import {byTime, type Slot} from './periods';
+import {inPlan, joins, planned} from './plan';
+
+export interface Filters {
+  q: string; level: string; dept: string; year: string;
+  /** Only the department's own courses, in the list of one class. */
+  own: boolean;
+  dim: string; req: string; sort: string; seats: boolean; fit: boolean; open: boolean;
+  /** Only courses with all their periods among slots. */
+  within: boolean;
+  tags: string[]; slots: Slot[];
+}
+export const noFilters = (): Filters => ({q: '', level: 'ug', dept: '', year: '', own: false, dim: '', req: '', sort: '', seats: false, fit: false, open: false, within: false, tags: [], slots: []});
+
+export const [filters, setFilters] = createStore<Filters>(noFilters());
+
+const PAGE = 50;
+export const [shown, setShown] = createSignal(PAGE);
+export const showMore = () => setShown(n => n + PAGE);
+/** While on, the planned courses fade, any period can be chosen, and results ignore clashes. Not kept after a reload. */
+export const [free, setFree] = createSignal(false);
+
+/** Starts the list again from the top, for results that have changed. */
+export function rewind() {
+  setShown(PAGE);
+  requestAnimationFrame(() => {
+    const list = document.getElementById('find'), form = document.getElementById('filters');
+    if (list && form) list.scrollTop = Math.min(list.scrollTop, form.offsetTop);
+  });
+}
+export function narrow(next: Partial<Filters>) {
+  setFilters(f => { Object.assign(f, next); });
+  rewind();
+}
+/** A year means nothing for graduates, so the later choice of the two wins. */
+export const pickLevel = (level: string) => narrow({level, ...(level === 'gr' && {year: ''})});
+export const pickYear = (year: string) => narrow({year, ...(filters.level === 'gr' && {level: 'ug'})});
+export const otherLevel = () => filters.level === 'ug' ? 'gr' : 'ug';
+export const resetFilters = (keep: Partial<Filters> = {}) => narrow({...noFilters(), sort: filters.sort, ...keep});
+export const anyFilter = () => {
+  const none = noFilters();
+  return (Object.keys(none) as (keyof Filters)[]).some(k => k !== 'sort' && k !== 'within' && k !== 'own' && String(filters[k]) !== String(none[k]));
+};
+export function setSlots(list: Slot[], on: boolean) {
+  const slots = new Set(filters.slots);
+  for (const s of list) if (on) slots.add(s); else slots.delete(s);
+  narrow({slots: [...slots].sort(byTime)});
+}
+export const flipSlots = (list: Slot[]) => setSlots(list, !list.every(s => filters.slots.includes(s)));
+
+/** Drops what the present data does not have, such as a department of another semester. */
+export function checkFilters() {
+  const {depts, tags, courses} = catalog(), or = (ok: boolean, v: string) => ok ? v : '';
+  setFilters(f => {
+    f.level = or(['ug', 'gr'].includes(f.level), f.level);
+    f.dept = or(f.dept in depts, f.dept);
+    f.year = or(LIVE && /^[1-4]$/.test(f.year), f.year);
+    f.dim = or(f.dim === '*' || courses.some(c => c.dim === f.dim), f.dim);
+    f.req = or(['必', '選'].includes(f.req), f.req);
+    f.sort = or(f.sort in ORDER, f.sort);
+    f.tags = f.tags.filter(t => tags.includes(t));
+  });
+}
+
+/* A department and a year name a class, and the school has a list of courses for each. That list also has courses of other
+   departments, such as 國文, so it takes the place of the department filter. */
+export interface ClassList { key: string; name: string; codes: ReadonlySet<string>; others: string[] }
+export const [classList, setClassList] = createSignal<ClassList | null>(null);
+export const classKey = createMemo(() => LIVE && filters.year && filters.level !== 'gr' && CLASSES.includes(filters.dept) ? `${filters.dept}/${filters.year}` : '');
+export const activeClass = createMemo(() => { const list = classList(); return list && list.key === classKey() ? list : null; });
+
+const SLOT = /^[mtwrfsu](10|[0-9a-d])$/;
+/** How well a course fits the words, 0 being best: by name, code, teacher, or department and notes. -1 is no match. */
+function rank(c: Course, words: string[]) {
+  let worst = 0;
+  for (const w of words) {
+    let i = c.keys.findIndex(k => k.includes(w));
+    if (i < 0) {
+      if (!SLOT.test(w) || !c.slots.includes(w.toUpperCase())) return -1;
+      i = 0;
+    }
+    worst = Math.max(worst, i);
+  }
+  return worst;
+}
+const ORDER: Record<string, (a: Course, b: Course) => number> = {
+  left: (a, b) => b.left - a.left, hot: (a, b) => b.enrolled - a.enrolled, time: (a, b) => a.first - b.first, credit: (a, b) => b.credit - a.credit,
+};
+/** The server's GET /api/courses gives the same courses in the same order. */
+function search(level: string): Course[] {
+  const {dept, dim, req, own, seats, open, within} = filters, tags = [...filters.tags], slots = new Set(filters.slots);
+  const listed = activeClass()?.codes, words = fold(filters.q).split(' ').filter(Boolean), by = ORDER[filters.sort];
+  const fit = filters.fit && !free(), mine = new Set(fit ? planned().flatMap(c => c.slots) : []);
+  const hits: [number, Course][] = [];
+  for (const c of catalog().courses) {
+    if (listed ? !listed.has(c.code) || own && c.dept !== dept : level && c.level !== level || dept && c.dept !== dept) continue;
+    if (dim && (dim === '*' ? !c.dim : c.dim !== dim)) continue;
+    if (req && c.req !== req || seats && c.left <= 0 || open && c.closed) continue;
+    if (tags.some(t => !c.tags.includes(t))) continue;
+    if (fit && !inPlan(c.code) && c.slots.some(s => mine.has(s)) && !joins(c)) continue;
+    if (slots.size && !(c.slots.length && (within ? c.slots.every(s => slots.has(s)) : c.slots.some(s => slots.has(s))))) continue;
+    const r = rank(c, words);
+    if (r >= 0) hits.push([r, c]);
+  }
+  return hits.sort((a, b) => (by ? by(a[1], b[1]) : a[0] - b[0]) || (a[1].code < b[1].code ? -1 : 1)).map(h => h[1]);
+}
+export const hits = createMemo(() => search(filters.level));
+/** How many courses the other level has, if this one has none. */
+export const elsewhere = createMemo(() => !hits().length && filters.level ? search('').length : 0);
+
+/** The course in the list that is pointed at, shown as an outline in the timetable. */
+export const [pointed, setPointed] = createSignal('');
+export const pointedCourse = () => { const c = courseOf(pointed()); return c && !inPlan(c.code) ? c : undefined; };

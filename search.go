@@ -17,7 +17,7 @@ func (c *Catalog) find(code string) *Course {
 	return nil
 }
 
-// fold gives both sides of a text match the same width, case and 臺/台 spelling. index.html does the same.
+// fold gives both sides of a text match the same width, case and 臺/台 spelling. frontend/src/catalog.ts does the same.
 func fold(s string) string {
 	s = strings.Map(func(r rune) rune {
 		switch {

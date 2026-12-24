@@ -12,7 +12,7 @@ function codes() {
 }
 
 /* Every page links to both 選課清單 and 選課清單(1152), so the number belongs only to the page behind that link.
-   初選 is for the same coming semester. index.html has the same rule for saved pages. */
+   初選 is for the same coming semester. frontend/src/import.ts has the same rule for saved pages. */
 function semester() {
   const number = a => /[(（](\d{3}[12H])[)）]/.exec(a?.textContent)?.[1];
   const links = [...document.querySelectorAll('a[href*="/ChooseList/"]')];

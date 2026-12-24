@@ -1,0 +1,187 @@
+/* A neutral grey scale. Black marks what is chosen or can be pressed, grey blocks are the user's courses, and red means a
+   clash or a full course. Only ranked courses have a tint, the same in the list as in the timetable. Controls stay recognisable: boxes are ticked and actions are underlined. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#171717);--ink:light-dark(#0a0a0a,#fafafa);--soft:light-dark(#525252,#a3a3a3);--mid:light-dark(#737373,#8a8a8a);
+  --line:light-dark(#e5e5e5,#333);--hover:light-dark(#f5f5f5,#262626);--fill:light-dark(#dedede,#575757);
+  --slot:light-dark(#f7f7f7,#303030);
+  --red:light-dark(#c1121f,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Hanken Grotesk","PingFang TC","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);overflow:hidden}
+h1,h2,h3,h4,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
+h1,h2,h3,h4{font-size:15px;font-weight:600;line-height:1.55}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+[hidden]{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+.link,#edit button,#clash button,#toast button{text-decoration:underline;text-decoration-color:var(--mid);text-decoration-thickness:1px;text-underline-offset:4px}
+.link:hover,#edit button:hover,#clash button:hover{text-decoration-color:currentColor}
+.link{min-height:40px}
+.link:disabled{color:var(--soft);cursor:default;text-decoration:none}
+a.link{display:inline-grid;align-items:center;color:inherit}
+
+/* Narrow: two views, switched from the bottom edge. Wide: both side by side. */
+#tabs{grid-area:2/1;display:flex;padding:0 16px env(safe-area-inset-bottom);background:var(--bg);border-top:1px solid var(--line)}
+#tabs button{flex:1;min-height:54px;color:var(--soft);border-top:2px solid transparent;margin-top:-1px}
+#tabs button[aria-pressed=true]{color:var(--ink);font-weight:600;border-color:var(--ink)}
+#tabs :focus-visible{outline-offset:-6px}
+#find,#board{overflow-y:auto;grid-area:1/1;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+body[data-view=find] #board,body[data-view=board] #find{display:none}
+
+#find{padding:28px max(20px,3.4vw) 48px}
+#top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 14px}
+#src{flex-basis:100%;order:1;color:var(--soft);font-size:13px}
+#top .link{min-height:0;font-size:13px}
+#filters{margin-top:12px;display:grid;gap:6px}
+/* What people come for is the largest thing on the page. */
+#q{width:100%;height:58px;padding:0;font-size:24px;border:0;border-bottom:1px solid var(--ink);border-radius:0;background:none;-webkit-appearance:none;appearance:none}
+#q::placeholder{color:light-dark(#737373,#a3a3a3);opacity:1}
+#q:focus-visible{outline:0;box-shadow:0 1px 0 var(--ink)}
+#q::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;width:22px;height:22px;cursor:pointer;background:linear-gradient(45deg,transparent 47%,var(--soft) 47% 53%,transparent 53%),linear-gradient(-45deg,transparent 47%,var(--soft) 47% 53%,transparent 53%)}
+.selects,.chips{display:flex;flex-wrap:wrap;gap:0 18px}
+.selects{margin-top:4px}
+select{--v:var(--mid);height:34px;width:auto;max-width:190px;field-sizing:content;padding:0 17px 0 0;border:0;border-radius:2px;text-overflow:ellipsis;color:var(--soft);cursor:pointer;-webkit-appearance:none;appearance:none;
+  background:linear-gradient(45deg,transparent 50%,var(--v) 50% 66%,transparent 66%) right 5px top 14px/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,var(--v) 50% 66%,transparent 66%) right 1px top 14px/5px 5px no-repeat}
+select:hover{color:var(--ink);--v:var(--ink)}
+option{background:var(--bg);color:var(--ink)}
+/* Only the filters that differ from the usual ones come forward. */
+.selects select:not(:has(option[value=""]:checked)):not(#level),#level:not(:has(option[value=ug]:checked)){--v:var(--ink);color:var(--ink);font-weight:600}
+.chip{position:relative;display:inline-flex;align-items:center;min-height:34px;color:var(--soft);cursor:pointer;user-select:none;-webkit-user-select:none;white-space:nowrap}
+.chip:hover,.chip:has(:checked){color:var(--ink)}
+.chip input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.chip::before{content:"";flex:none;width:14px;height:14px;margin-right:7px;border:1px solid var(--mid);border-radius:2px}
+.chip:has(:checked)::before{background:var(--ink);border-color:var(--ink)}
+.chip:has(:checked)::after{content:"";position:absolute;left:5px;top:50%;width:4px;height:8px;border:solid var(--bg);border-width:0 1.5px 1.5px 0;rotate:45deg;translate:0 -5px;pointer-events:none}
+.chip:has(:focus-visible){outline:2px solid var(--ink);outline-offset:3px;border-radius:2px}
+.chip:has(:disabled){opacity:.45;cursor:default}
+#classbar{display:flex;flex-wrap:wrap;align-items:center;gap:0 22px}#classbar:has(#classnote:empty){display:none}
+#classnote{flex:1 1 300px;color:var(--soft)}
+.sy{display:grid;place-items:center}
+#slotbar{display:flex;flex-wrap:wrap;align-items:center;gap:0 22px}
+#slotbar p{margin-right:auto;color:var(--soft)}#slotbar b{font-weight:600;color:var(--ink)}
+#head{display:flex;flex-wrap:wrap;align-items:center;gap:0 22px;margin-top:14px;padding:6px 0;background:var(--bg)}
+#head h2{margin-right:auto}
+
+#list li{display:grid;grid-template-columns:41px minmax(0,1fr) auto auto 44px;gap:0 20px;align-items:center;padding:13px 0}
+.week{display:block;width:41px;cursor:pointer}
+#mine .d{fill:var(--slot)}#mine .t{fill:light-dark(#c4c4c4,#6e6e6e)}
+.week .m{fill:var(--ink);stroke:var(--bg);stroke-width:1;paint-order:stroke}.week .bad{fill:var(--red)}
+#list .open{display:block;width:100%;text-align:start}
+#list b{font-size:17px;font-weight:500;line-height:1.45}
+#list .open:hover b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.meta{display:block;color:var(--soft);font-size:14px}
+.when{font-size:14px}
+.warn{color:var(--red);font-size:14px}
+.spare{font-size:14px}
+.tag{color:var(--soft);font-size:14px;margin-right:14px}
+.seat{font-size:13px;color:var(--soft);text-align:end}
+.seat strong{display:block;font-size:15px;font-weight:500;color:var(--ink)}
+.full strong{color:var(--red)}
+#list .sy{color:var(--soft);text-decoration:none;font-size:14px;min-height:44px}#list .sy:hover{color:var(--ink);text-decoration:underline}
+.add{width:44px;height:44px;border-radius:4px;display:grid;place-items:center}
+.add:hover{background:var(--hover)}
+.add[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.add svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#more{margin-top:12px}
+#none{padding:40px 0}
+
+#board{padding:28px max(20px,2vw) 92px}
+#board header{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}
+#sum{margin-right:auto;color:var(--soft)}
+#show{display:flex;align-items:center;gap:9px;min-height:40px}
+#show::after{content:"";width:32px;height:18px;border-radius:9px;border:1px solid var(--mid);background:radial-gradient(circle at 8px 50%,var(--mid) 5px,transparent 5.5px)}
+#show[aria-checked=true]::after{border-color:var(--ink);background:radial-gradient(circle at 22px 50%,var(--bg) 5px,transparent 5.5px) var(--ink)}
+#edit{display:flex;flex-wrap:wrap;gap:0 22px;margin-bottom:10px}
+#edit button{min-height:40px}#edit #wipe:hover{color:var(--red)}
+#freehint{margin-bottom:12px;color:var(--soft)}#freehint:empty{display:none}
+
+/* The tint of a ranked course replaces the grey of its number and its block. */
+.hue{--fill:light-dark(oklch(.9 .055 var(--h)),oklch(.46 .065 var(--h)))}
+/* Every slot is its own tile. A course covers its tiles and the gaps between them. */
+#grid{--row:31px;--gap:3px;display:grid;gap:var(--gap);isolation:isolate;background:var(--bg);user-select:none;-webkit-user-select:none}
+#grid .h{font-size:14px;color:var(--soft);line-height:1.15;padding:7px 2px}
+#grid .h:hover{color:var(--ink)}
+#grid .p{display:flex;align-items:center;gap:8px;color:var(--ink);padding:0 12px 0 0}
+#grid .p span{font-size:12px;color:var(--soft)}
+.c{border-radius:3px;background:var(--slot)}
+.c:hover{background:light-dark(#ececec,#3d3d3d)}
+.c[aria-pressed=true]{background:var(--ink)}
+.c:focus-visible{z-index:3;outline-offset:-2px}
+.k{z-index:1;border-radius:3px;background:var(--fill);font-size:13px;line-height:1.3;font-weight:500;text-align:start;padding:5px 8px;overflow:hidden;overflow-wrap:anywhere;display:flex;align-items:flex-start}
+.k span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:calc(var(--s)*2 - 1);overflow:hidden}
+.k:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.k.clash{padding-inline:5px;box-shadow:inset 0 0 0 1.5px var(--red)}
+/* With the courses set aside, the chosen times lie on top and invert what is below, so the names stay readable. */
+#grid.free .k{opacity:.4;pointer-events:none}#grid.free .c[aria-pressed=true]{z-index:2;background:#fff;mix-blend-mode:difference}
+.k em{font-style:normal;font-weight:600;margin-inline-end:5px}
+/* Hatched means tentative: a backup for the course beside it. */
+.k.alt{justify-content:center;padding-inline:0;background:linear-gradient(-45deg,var(--fill) 25%,var(--slot) 25% 50%,var(--fill) 50% 75%,var(--slot) 75%) 0 0/10px 10px}
+.k.alt em{margin:0;padding:0 4px;background:var(--slot);border-radius:2px}
+.ghost{z-index:2;pointer-events:none;border:1px dashed var(--ink);border-radius:3px;background:color-mix(in srgb,var(--slot) 65%,transparent)}
+.ghost.clash{border-color:var(--red);background:light-dark(rgba(193,18,31,.08),rgba(255,138,128,.14))}
+
+#hint{margin-top:16px;max-width:60ch;color:var(--soft)}
+#clash{margin-top:14px;color:var(--red)}
+#clash button{color:var(--ink);min-height:40px}
+#plan{margin-top:28px}
+#plan section{margin-bottom:24px}#plan section p{color:var(--soft);margin-bottom:6px}
+#plan summary{display:flex;align-items:center;gap:14px;min-height:40px;cursor:pointer;list-style:none;color:var(--soft)}#plan summary::-webkit-details-marker{display:none}#plan summary h3{color:var(--ink)}
+#plan summary::after{content:"";width:7px;height:7px;margin:0 4px 0 auto;border:solid;border-width:0 1.5px 1.5px 0;rotate:45deg;translate:0 -2px}#plan [open]>summary::after{rotate:225deg;translate:0 2px}
+#plan summary:hover{color:var(--ink)}
+#plan li{display:flex;gap:14px;align-items:center;padding:7px 0}
+#plan li>.open,#plan li>span{flex:1;text-align:start}
+#plan b{font-weight:500}#plan .open:hover b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+#plan .open span{display:block;font-size:14px;color:var(--soft)}
+#plan #ranked li{position:relative;scroll-margin:8px 0 84px}
+#ranked i{flex:none;width:28px;height:28px;border-radius:4px;background:var(--fill);font-style:normal;font-weight:600;display:grid;place-items:center}
+.grip{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:0 -10px 0 -13px;color:var(--soft);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.grip:hover{color:var(--ink)}.grip:active{cursor:grabbing}#ranked li:only-child .grip{display:none}
+.grip svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;fill:none}
+#plan #ranked .lift{z-index:1;background:var(--bg);box-shadow:0 0 0 1px var(--ink)}
+.acts{flex:none;display:flex;align-items:center;gap:0 18px}
+.acts .link{font-size:14px}.acts [data-act=toggle]{color:var(--soft)}.acts [data-act=toggle]:hover{color:var(--red)}
+
+dialog{width:min(580px,calc(100vw - 24px));max-height:calc(100% - 32px);border:1px solid var(--ink);border-radius:4px;padding:0;background:var(--bg);color:var(--ink);overflow-y:auto}
+dialog::backdrop{background:light-dark(rgba(255,255,255,.82),rgba(23,23,23,.82))}
+#site{width:calc(100vw - 24px);height:calc(100% - 24px);max-width:none;max-height:none;overflow:hidden}
+#site[open]{display:flex;flex-direction:column}
+#site header{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px;padding:6px 20px}
+#site p{color:var(--soft);font-size:14px;margin-right:auto}
+#site iframe{flex:1;width:100%;border:0;border-top:1px solid var(--line);background:#fff}
+#info,#paste>div{padding:28px 32px 20px}
+#info h3,#ptitle{font-size:24px;line-height:1.3;font-weight:500;margin-bottom:6px}
+#paste ul{margin:6px 0;padding-left:18px;list-style:disc}#paste b{font-weight:600}
+#paste section{margin-top:24px}#paste section p{color:var(--soft)}#paste section .line{margin:12px 0 6px}
+#paste textarea{display:block;width:100%;margin:10px 0 6px;padding:10px 12px;border:1px solid var(--mid);border-radius:4px;background:none;color:var(--ink);font:15px/1.6 ui-monospace,monospace;resize:vertical}
+#paste textarea:focus-visible{outline:1px solid var(--ink);outline-offset:0;border-color:var(--ink)}
+#paste #pfound{min-height:1.55em;margin-bottom:8px;color:var(--ink)}
+#info dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 28px;margin:22px 0}
+#info dt{color:var(--soft)}
+#past b{font-weight:600}#past p{color:var(--soft)}#past a{color:inherit;text-underline-offset:4px}#past .link{min-height:0}
+#past form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#past input{flex:1 1 180px;height:44px;padding:0 12px;border:1px solid var(--mid);border-radius:4px;background:none}
+#info .foot{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+.solid,.line{min-height:44px;padding:0 20px;border-radius:4px;border:1px solid var(--ink)}
+.solid{background:var(--ink);color:var(--bg)}.solid:hover{opacity:.82}.solid:disabled{opacity:.35;cursor:default}
+.line:hover{background:var(--hover)}
+#toast{position:fixed;left:50%;bottom:20px;translate:-50% 0;z-index:9;display:flex;gap:18px;align-items:center;background:var(--ink);color:var(--bg);border-radius:4px;padding:2px 18px;min-height:46px;max-width:calc(100vw - 24px)}
+#toast button{min-height:44px;flex:none}
+
+@media(max-width:1039px){#toast{bottom:calc(68px + env(safe-area-inset-bottom))}}
+/* Fingers need more room than a mouse. */
+@media(max-width:1039px),(pointer:coarse){.link,#show,#edit button,#clash button,.chip,#top .link{min-height:44px}select{height:44px;background-position:right 5px top 19px,right 1px top 19px}}
+/* On a phone the filters slide sideways, so that courses are on the first screen. */
+@media(max-width:560px){
+  #find{padding:12px 20px 28px}#board{padding:12px 20px 80px}
+  #filters{margin-top:8px;gap:2px}#q{font-size:21px;height:52px}
+  .selects,.chips{flex-wrap:nowrap;overflow-x:auto;margin-inline:-20px;padding-inline:20px;scrollbar-width:none}.selects::-webkit-scrollbar,.chips::-webkit-scrollbar{display:none}
+  .selects select{flex:none;max-width:168px}#dept{order:-1}.chip{flex:none}#head{margin-top:8px}
+  #list li{grid-template-columns:41px minmax(0,1fr) 44px;gap:0 16px}#list .week{grid-row:1/3;align-self:start;margin-top:5px}#list .add{grid-area:1/3}#list .sy{grid-area:2/3}
+  #list .seat{grid-area:2/2;display:flex;align-items:center;gap:12px;font-size:14px}#list .seat strong{font-size:14px}
+  #sum{order:1;flex-basis:100%}#show{margin-left:auto}
+  #grid{--row:38px;--gap:2px}#grid .p span{display:none}#board .k{font-size:12px;padding:3px}#board .k span{-webkit-line-clamp:calc(var(--s)*2)}#board .k.alt{padding-inline:0}#board .k.alt em{padding:0 3px;font-size:11px}#info,#paste>div{padding:20px 20px 12px}}
+@media(min-width:1040px){body{grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(470px,42%,700px)}#tabs{display:none}
+  body[data-view] #find,body[data-view] #board{display:block;grid-area:auto}.narrow{display:none}
+  #board{border-left:1px solid var(--line)}#head{position:sticky;top:-28px;z-index:2}}
+@media(prefers-reduced-motion:no-preference){.sorting li:not(.lift){transition:transform .15s}.k.new{animation:land .25s ease-out}@keyframes land{from{opacity:0}}}

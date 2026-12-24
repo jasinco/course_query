@@ -239,7 +239,7 @@ func TestCommandHelp(t *testing.T) {
 		t.Fatal(err)
 	}
 	x := newTerminal(t, testStore(t).handler())
-	filters := regexp.MustCompile(`(?m)^\t\tcase "(\w+)":$`).FindAllStringSubmatch(string(source), -1)
+	filters := regexp.MustCompile(`(?m)^\t\tcase "(\w+)":$`).FindAllStringSubmatch(strings.ReplaceAll(string(source), "\r", ""), -1) // Git on Windows adds them
 	names := []string{}
 	for _, m := range filters {
 		names = append(names, m[1])

@@ -22,7 +22,7 @@ var api = "https://querycourse.ntust.edu.tw/QueryCourse/api"
 // pause separates the requests of one download, which are sent one at a time.
 var pause = 3 * time.Second
 
-// Course is one course as index.html reads it. The pointers tell a real zero from a value the school left
+// Course is one course as the page reads it. The pointers tell a real zero from a value the school left
 // out, and a nil Cap means there is no limit.
 type Course struct {
 	Code     string   `json:"code"`

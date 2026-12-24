@@ -4,7 +4,7 @@
 
 這是學生自製的非官方工具，**不會替你選課**。登記、志願序和結果都以學校的選課系統為準。
 
-*An unofficial course search and timetable planner for NTUST (Taiwan Tech). It runs on your own computer: download it from [Releases](https://github.com/jasinco/course_query/releases), or install Go and run `go run .`*
+*An unofficial course search and timetable planner for NTUST (Taiwan Tech). It runs on your own computer: download it from [Releases](https://github.com/jasinco/course_query/releases), or [build it from source](#從原始碼執行).*
 
 ![左邊是課程搜尋與篩選，右邊是每週課表和登記志願的順序](assets/overview.png)
 
@@ -22,13 +22,17 @@
 
 ### 從原始碼執行
 
-需要 [Go](https://go.dev/dl/) 1.25 以上。
+需要 [Go](https://go.dev/dl/) 1.25、[Node.js](https://nodejs.org/) 22.12 和 [pnpm](https://pnpm.io/installation) 12 以上。
 
 ```sh
 git clone https://github.com/jasinco/course_query.git
 cd course_query
+pnpm --dir frontend install
+pnpm --dir frontend build
 go run .
 ```
+
+中間兩行會產生網頁 `frontend/dist/index.html`，Go 程式會把它包進去，所以第一次執行和每次更新原始碼後都要做。
 
 兩種方式都會自動開啟瀏覽器到 <http://127.0.0.1:8765>。第一次執行要先下載課程資料，大約 20 秒。按 Ctrl+C 結束。
 
@@ -51,7 +55,7 @@ go run .
 
 圖中的課表是範例。
 
-課表存在你的電腦裡（`~/.config/course-query/plan-1152.json`，每學期一個檔案），不會上傳。直接點兩下 `index.html` 使用時，則只存在瀏覽器裡。
+課表存在你的電腦裡（`~/.config/course-query/plan-1152.json`，每學期一個檔案），不會上傳。直接點兩下網頁檔使用時，則只存在瀏覽器裡。
 
 > **注意：** 從選課系統存下來的網頁含有你的姓名和登入憑證，請不要分享或上傳。放在 `saved/` 資料夾裡的檔案會被 Git 忽略。
 
@@ -65,7 +69,7 @@ go run .
 | `go run . -semester 1151` | 開啟指定學期（115 學年度第 1 學期） |
 | `go run . -port 9000` | 換一個連接埠 |
 | `go run . -open=false` | 不自動開啟瀏覽器 |
-| `go run . -download` | 產生 `courses.js`，之後可以直接點兩下原始碼裡的 `index.html` 使用 |
+| `go run . -download` | 在目前的資料夾產生 `courses.js`。在 `frontend/dist` 裡執行 `go run ../.. -download`，之後就可以直接點兩下那裡的 `index.html` 使用 |
 
 ## 命令列
 
@@ -137,18 +141,24 @@ cd plugins/firefox && zip -r ../../course-query.xpi .
 
 | 檔案 | 內容 |
 |---|---|
-| `index.html` | 整個網頁介面 |
+| `frontend/` | 網頁，用 [Solid](https://www.solidjs.com) 2 和 TypeScript 寫成 |
 | `catalog.go` | 下載並整理課程資料 |
 | `classes.go` | 查詢各系各年級的課 |
+| `grades.go` | 查詢 myNTUST 的過去成績 |
 | `throttle.go` | 限制連線次數 |
 | `main.go` | 指令選項與啟動 |
+| `cli.go` | 命令列 |
 | `api.go`、`API.md` | 網頁與程式使用的 API，以及它的說明 |
 | `search.go` | API 的課程搜尋，規則與網頁相同 |
 | `plan.go` | 儲存課表，計算衝堂、備選和學分 |
 | `names.go` | 系所代碼與課程標籤 |
 | `plugins/firefox/` | 複製選課清單的 Firefox 外掛 |
 
-`go test ./...` 不會連線到學校網站。修改 `index.html` 後要重新執行程式才會生效。
+`go test ./...` 不會連線到學校網站。
+
+修改網頁時，先讓程式在一個終端機視窗執行，再到 `frontend` 資料夾執行 `pnpm dev`，開啟它顯示的網址，存檔後畫面就會更新。這個網頁用的是執行中程式的資料，所以改到的是你真正的課表。
+
+改好後執行 `pnpm build`（會先檢查型別），再重新啟動程式。
 
 ### 發佈新版本
 

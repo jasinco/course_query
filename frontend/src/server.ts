@@ -1,0 +1,154 @@
+import {createSignal, createStore, flush} from 'solid-js';
+import {LIVE, asOf, catalog, deptName, read, setCatalog, type Source} from './catalog';
+import {change, plan, setPlan, type Plan} from './plan';
+import {checkFilters, filters, rewind, setClassList} from './search';
+import {toast} from './toast';
+
+/* What this file does needs the server in course-query. API.md describes it. */
+interface Reply<T> { ok: boolean; status: number; data: T & {error?: string; until?: string} }
+export async function call<T = object>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<Reply<T>> {
+  const reply = await fetch(`api/${path}`, {method, signal, ...(body && {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})});
+  return {ok: reply.ok, status: reply.status, data: await reply.json()};
+}
+export const hour = (t: string | number) => new Date(t).toLocaleTimeString('zh-TW', {timeStyle: 'short', hourCycle: 'h23'});
+
+/* ---- course data ---- */
+const RETRY = 60 * 60e3;
+export const [pulling, setPulling] = createSignal(false);
+let retryAt = 0;
+
+async function renew() {
+  const {ok, data} = await call<Source>('catalog');
+  if (!ok) throw new Error(data.error);
+  setCatalog(read({...data, live: true}));
+  setClassList(null);
+  flush();
+  checkFilters();
+  flush();
+}
+
+/** Asks for new numbers. A quiet one reports only a failure. */
+export async function pull(quiet = false) {
+  if (pulling()) return;
+  setPulling(true);
+  flush();
+  try {
+    const {ok, status, data} = await call('refresh', 'POST');
+    if (ok) {
+      await renew();
+      if (!quiet) toast('已更新為最新人數');
+    } else {
+      // The server spaces out its downloads and says when the next one may start.
+      const until = Date.parse(data.until ?? ''), next = until ? `，${hour(until)} 後可以再試` : '';
+      console.warn(data.error);
+      retryAt = until || Date.now() + RETRY;
+      if (status !== 429) toast(`更新失敗${next}。仍顯示 ${asOf()} 的資料`);
+      else if (!quiet) toast(`為了不給學校網站太多負擔，更新要隔一段時間${next}`);
+    }
+  } catch (e) {
+    console.warn(e);
+    retryAt = Date.now() + RETRY;
+    toast(`更新失敗。仍顯示 ${asOf()} 的資料`);
+  }
+  setPulling(false);
+  flush();
+}
+/** Downloads happen on the button, or by themselves once a day: when the data is from an earlier date than today. */
+function pullIfOld() {
+  if (Date.now() >= retryAt && document.visibilityState === 'visible' && new Date(catalog().asof).toDateString() !== new Date().toDateString()) pull(true);
+}
+
+/* ---- the courses of one class ---- */
+export interface Asking { key: string; state: 'asking' | 'none' | 'failed'; until?: string }
+export const [asking, setAsking] = createSignal<Asking | null>(null);
+export const className = () => `${deptName(filters.dept)}${'一二三四'[Number(filters.year) - 1]}年級`;
+
+/** The server asks the school for a list slowly, and at most once a day for each class. */
+export async function findClass(key: string, name: string, signal: AbortSignal) {
+  if (!key) return;
+  setAsking({key, state: 'asking'});
+  try {
+    const {ok, data} = await call<{courses: string[]; others: string[]}>(`classes/${key}`, 'POST', undefined, signal);
+    if (signal.aborted) return;
+    if (!ok) { console.warn(data.error); setAsking({key, state: 'failed', until: data.until}); }
+    else if (!data.courses.length) setAsking({key, state: 'none'});
+    else { setClassList({key, name, codes: new Set(data.courses), others: data.others}); setAsking(null); rewind(); }
+  } catch (e) {
+    if (signal.aborted) return;
+    console.warn(e);
+    setAsking({key, state: 'failed'});
+  }
+}
+
+/* ---- past grades ---- */
+export interface Grades { code: string; semester: string; teacher?: string; sameTeacher?: boolean; gpa: number; students: number; distribution?: Record<string, number> }
+/** By course code; null if myNTUST has none. */
+export const [grades, setGrades] = createStore<Record<string, Grades | null>>({});
+/** Goes up with every token that is saved. 0 means that there is none. */
+export const [token, setToken] = createSignal(0);
+
+async function loadGrades() {
+  const {ok, data} = await call<{token: boolean; grades: Record<string, Grades | null>}>('grades');
+  if (!ok) return;
+  setGrades(g => { Object.assign(g, data.grades); });
+  if (data.token) setToken(n => n || 1);
+}
+
+/* ---- the timetable ---- */
+/* The server keeps the timetable in a file that other programs can change too. Every version has a number, rev, and the
+   server refuses a change that was based on an older one. rev is -1 until the first version has been read. */
+interface Saved { semester: string; rev: number; courses: string[]; wishes: string[]; required: string[] }
+let rev = -1, stored = '', refused = '', sending = false;
+const mine = ({codes, wish, must}: Plan) => JSON.stringify([codes, wish, must]);
+
+export async function send(p = plan(), semester = catalog().semester) {
+  const now = mine(p), {codes: courses, wish: wishes, must: required, term} = p;
+  if (!LIVE || sending || rev < 0 || term !== semester || now === stored || now === refused) return;
+  sending = true;
+  try {
+    const {ok, status, data} = await call<{rev: number; plan: Saved}>('plan', 'PUT', {semester: term, rev, courses, wishes, required});
+    if (ok) { rev = data.rev; stored = now; }
+    else if (status === 409) receive(data.plan);
+    else { refused = now; console.warn(data.error); toast('課表沒有存進電腦，只留在這個瀏覽器裡'); }
+  } catch (e) { console.warn(e); sending = false; return; } // the server has stopped; watch() tries again
+  sending = false;
+  send();
+}
+function receive(p: Saved) {
+  const {codes, term} = plan(), moved = term && term !== p.semester;
+  rev = p.rev;
+  stored = JSON.stringify([p.courses, p.wishes, p.required]);
+  if (stored === mine(plan())) { setPlan(now => ({...now, term: p.semester})); flush(); return; }
+  // All in one step: a timetable with the new semester and the old courses would be sent back at once.
+  change({term: p.semester, codes: [...codes.filter(c => p.courses.includes(c)), ...p.courses.filter(c => !codes.includes(c))].sort((a, b) => p.courses.indexOf(a) - p.courses.indexOf(b)),
+    wish: p.wishes, must: p.required, ...(moved && {list: [], seen: false})}, moved ? `課表已換成 ${p.semester} 學期的` : '課表已在別處更新');
+}
+async function watch() {
+  if (pulling() || sending || document.visibilityState !== 'visible') return;
+  try {
+    const {ok, data: now} = await call<{asof: string; semester: string; planRev: number}>('status');
+    if (!ok || pulling() || sending) return;
+    if (now.asof !== catalog().asof || now.semester !== catalog().semester) await renew();
+    if (now.planRev !== rev || plan().term !== catalog().semester) {
+      const {ok, data: p} = await call<Saved>('plan');
+      if (!ok || sending) return;
+      const {codes, term} = plan();
+      // Nothing saved yet: a timetable that this browser already has for the semester becomes the first version.
+      if (!p.rev && codes.length && (!term || term === p.semester)) { rev = 0; stored = ''; setPlan(now => ({...now, term: p.semester})); flush(); }
+      else receive(p);
+    }
+    send();
+  } catch { /* the server has stopped */ }
+}
+
+/** Keeps the page in step with the server while it is open. */
+export function connect() {
+  if (!LIVE) return;
+  pullIfOld();
+  setInterval(pullIfOld, 60e3);
+  document.addEventListener('visibilitychange', pullIfOld);
+  watch();
+  setInterval(watch, 3000);
+  document.addEventListener('visibilitychange', watch);
+  loadGrades().catch(console.warn);
+}

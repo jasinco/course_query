@@ -1,0 +1,62 @@
+import {createMemo, For, Show, type Element} from 'solid-js';
+import {courseOf, fmt, nameOf, type Course} from '../catalog';
+import {openImport, setDetail} from '../dialogs';
+import {sayAll} from '../periods';
+import {copy, outcome, plan, planned, rankClashing, rankOf, shared, toggle, toggleWish, unranked, wipe} from '../plan';
+import {filters, free, hits, rewind, setFree} from '../search';
+import {setView} from '../storage';
+import {Grid} from './Grid';
+import {Wishes} from './Wishes';
+
+/** One course in the lists below the timetable. */
+export function Line(props: {code: string; class?: Record<string, boolean>; shift?: string; before?: Element; extra?: Element}) {
+  const backup = (c: Course) => {
+    const over = outcome().backup.get(c.code);
+    return !over ? '' : rankOf(over.code) ? `　志願 ${rankOf(over.code)} 的備選` : `　已有${over.name}`;
+  };
+  return <li class={props.class} style={{transform: props.shift}}>{props.before}
+    <Show when={courseOf(props.code)} fallback={<span>{`${props.code} 不在這份課程資料中`}</span>}>{c =>
+      <button type="button" class="open" data-act="info" data-code={props.code} onClick={() => setDetail(props.code)}><b>{c().name}</b><span class="num">{`${props.code}　${c().when}　${c().credit} 學分${backup(c())}`}</span></button>}</Show>
+    <div class="acts">{props.extra}<button type="button" class="link" data-act="toggle" data-code={props.code} aria-label={`移除 ${nameOf(props.code)}`} onClick={() => toggle(props.code)}>移除</button></div>
+  </li>;
+}
+
+export function Board() {
+  const some = () => planned().length > 0;
+  const sum = () => {
+    const {taken, backup} = outcome();
+    return some() ? `${taken.length} 門，${taken.reduce((n, c) => n + c.credit, 0)} 學分${backup.size ? `，備選 ${backup.size} 門` : ''}` : '';
+  };
+  const pairs = createMemo(() => planned().flatMap((a, i, all) => all.slice(i + 1).flatMap(b => {
+    const slots = rankOf(a.code) && rankOf(b.code) ? [] : shared(a, b), tell = (c: Course) => a.name === b.name ? `${c.name} ${c.code}` : c.name;
+    return slots.length ? [`${tell(a)} 與 ${tell(b)}（${sayAll(slots)}）`] : [];
+  })));
+  const settled = createMemo(() => plan().codes.filter(code => !rankOf(code)));
+  const must = createMemo(() => settled().filter(code => plan().must.includes(code)));
+  const others = createMemo(() => settled().filter(code => !plan().must.includes(code)));
+
+  return <aside id="board" aria-label="我的課表">
+    <header>
+      <h2>我的課表</h2><p id="sum" class="num">{sum()}</p>
+      <button type="button" id="show" data-act="show" role="switch" aria-checked={free() ? 'false' : 'true'} hidden={!some()} onClick={() => { setFree(!free()); rewind(); }}>顯示課表</button>
+    </header>
+    <div id="edit" role="group" aria-label="編輯課表">
+      <button type="button" data-act="paste" onClick={() => openImport()}>匯入選課清單</button>
+      <button type="button" id="copy" data-act="copy" hidden={!plan().codes.length} onClick={copy}>複製清單</button>
+      <button type="button" id="wipe" data-act="wipe" hidden={!plan().codes.length} onClick={wipe}>清空</button>
+    </div>
+    <p id="freehint" role="status">{free() ? '已選的課暫時忽略：點選或拖曳任何時段，有課的也可以，搜尋結果不管衝堂。' : ''}</p>
+    <Grid />
+    <button type="button" class="link narrow" id="see" data-act="see" hidden={!filters.slots.length} onClick={() => setView('find')}>{`看這些時段的 ${fmt(hits().length)} 門課`}</button>
+    <div id="clash" hidden={!pairs().length}><p id="clashtext" role="status">{`衝堂：${pairs().join('；')}`}</p>
+      <button type="button" id="rank" data-act="rank" hidden={!unranked(plan().codes).length} onClick={rankClashing}>互為備選，排入志願序</button></div>
+    <p id="hint" hidden={planned().length > 2}>按課程旁的＋加入課表，或用「匯入選課清單」帶入學校選課系統的課表。點選或拖曳空格，就只列出那些時段的課；按星期或節次可一次選整排。怕沒抽中，就把備選的課也加進來，再排志願序。</p>
+    <div id="plan">
+      <section id="wishes" hidden={!plan().wish.length}><h3>登記志願</h3><p>上面的優先，拖曳 ☰ 調整順序。時間重疊或同一門課的志願互為備選，不算衝堂。</p><Wishes /></section>
+      <section id="required" hidden={!must().length}><details><summary><h3>必修課</h3><span id="mustn" class="num">{`${must().length} 門`}</span></summary><p>已在學校的選課清單裡，不用排志願。</p>
+        <ul id="must"><For each={must()}>{code => <Line code={code} />}</For></ul></details></section>
+      <section id="others" hidden={!others().length}><h3 hidden={!must().length}>其他課</h3>
+        <ul id="fixed"><For each={others()}>{code => <Line code={code} extra={<button type="button" class="link" data-act="wish" data-code={code} onClick={() => toggleWish(code)}>排入志願</button>} />}</For></ul></section>
+    </div>
+  </aside>;
+}
