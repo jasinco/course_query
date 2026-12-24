@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>臺科大課程查詢</title>
+<meta name="claude:search" content="An unofficial course finder and timetable planner for one semester at Taiwan Tech (NTUST), in Traditional Chinese. Search by course, teacher, code or note, filter by department, dimension, credits, language and free seats, import a saved course list, and paint empty periods on a weekly grid to find courses that fit. Added courses appear as coloured blocks on a blue timetable with credit totals and clash warnings. Also known as a course catalogue, class search or schedule builder.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#131416);--ink:light-dark(#15171c,#eceef2);--soft:light-dark(#5a606c,#a3a9b5);
+  --line:light-dark(#dfe2e8,#30333a);--fill:light-dark(#f1f2f5,#212327);
+  --blue:light-dark(#2340d6,#a9b8ff);--on-blue:light-dark(#fff,#10132a);
+  --red:light-dark(#c9201a,#ff8b7d);
+  --board:light-dark(#2340d6,#1a2a86);--cell:rgba(255,255,255,.11)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,"PingFang TC","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif;
+  display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr);overflow:hidden}
+h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+[hidden]{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+
+/* Narrow: two views behind tabs. Wide: both side by side. */
+#tabs{display:flex;background:var(--board);color:#fff;padding:0 8px}
+#tabs button{flex:1;min-height:48px;font-weight:600;opacity:.75;border-bottom:4px solid transparent}
+#tabs button[aria-pressed=true]{opacity:1;border-color:#fff}
+#tabs :focus-visible{outline-color:#fff;outline-offset:-5px}
+#find,#board{overflow-y:auto;grid-area:2/1}
+body[data-view=find] #board,body[data-view=board] #find{display:none}
+
+#find{padding:24px max(16px,3vw) 40px}
+h1{font-size:clamp(30px,4vw,40px);line-height:1.05;font-weight:800;letter-spacing:-.01em}
+#pull{padding:0}#src{color:var(--soft);font-size:14px;margin-top:8px}
+#filters{margin-top:20px;display:grid;gap:12px}
+#q{width:100%;height:54px;padding:0 16px;font-size:18px;border:2px solid var(--ink);border-radius:8px;background:var(--bg)}
+#q::placeholder{color:var(--soft);opacity:1}
+.selects{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+select{height:44px;width:100%;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--fill);text-overflow:ellipsis}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:22px;background:var(--fill);font-size:15px;cursor:pointer;user-select:none}
+.chip input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.chip:has(:checked){background:var(--blue);color:var(--on-blue);font-weight:600}
+.chip:has(:focus-visible){outline:3px solid var(--blue);outline-offset:2px}
+.link{color:var(--blue);font-weight:600;min-height:44px;padding:0 4px}
+.link:disabled{color:var(--soft);cursor:default}.link:hover{text-decoration:underline}
+
+#slotbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;background:var(--fill);border-radius:8px;padding:8px 14px}
+#slotbar p{flex:1 1 180px}
+#head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:20px;padding-bottom:8px;border-bottom:2px solid var(--ink)}
+#head h2{font-size:22px;font-weight:800;margin-right:auto}
+#head select{width:auto}
+
+#list li{display:grid;grid-template-columns:minmax(0,1fr) 104px 44px;gap:4px 16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+#list .open{display:block;width:100%;text-align:start}
+#list b{font-size:18px;font-weight:600;line-height:1.35}
+#list .open:hover b{color:var(--blue);text-decoration:underline}
+.meta{display:block;color:var(--soft);font-size:14px}
+.when{font-size:15px;font-weight:600}
+.warn{color:var(--red);font-size:14px;font-weight:600}
+.spare{color:var(--blue);font-size:14px;font-weight:600}
+.tag{display:inline-block;font-size:13px;padding:0 7px;border:1px solid var(--line);border-radius:4px;margin:4px 4px 0 0}
+.seat{font-size:14px;text-align:end}
+.seat strong{display:block;font-size:16px}
+.bar{display:block;height:5px;border-radius:3px;background:var(--line);margin-top:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--blue)}
+.full strong{color:var(--red)}.full .bar i{background:var(--red)}
+.add{width:44px;height:44px;border-radius:50%;border:2px solid var(--blue);color:var(--blue);display:grid;place-items:center}
+.add:hover,.add[aria-pressed=true]{background:var(--blue);color:var(--on-blue)}
+.add svg{width:18px;height:18px;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#more{width:100%;margin-top:8px}
+#none{padding:40px 0}
+
+#board{background:var(--board);color:#fff;padding:20px max(12px,1.6vw) 32px}
+#board :focus-visible{outline-color:#fff}
+#board header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:12px}
+#board h2{font-size:26px;line-height:1.05;font-weight:800}
+#board .link{color:#fff;text-decoration:underline;text-underline-offset:3px}
+#sum{margin-right:auto}
+#grid{--row:32px;display:grid;gap:3px;user-select:none;-webkit-user-select:none}
+#grid .h{font-size:14px;font-weight:600;color:#fff;border-radius:4px;line-height:1.15;padding:4px 2px}
+#grid .h:hover{background:var(--cell)}
+#grid .p{display:flex;align-items:center;gap:6px;font-size:15px;padding:0 6px 0 2px}
+#grid .p span{font-weight:400;font-size:13px;opacity:.85}
+.c{background:var(--cell);border-radius:4px}
+.c:hover{background:rgba(255,255,255,.3)}
+.c[aria-pressed=true]{background:#fff}
+.k{z-index:1;border-radius:4px;color:#14161c;font-size:13px;line-height:1.25;font-weight:600;text-align:start;padding:4px 5px;overflow:hidden;overflow-wrap:anywhere;display:flex;align-items:flex-start}
+.k:hover{filter:brightness(1.06)}
+.k.clash{box-shadow:inset 0 0 0 3px #c9201a}
+.ghost{z-index:2;pointer-events:none;border:2px dashed #fff;border-radius:4px;background:rgba(255,255,255,.22)}
+.ghost.clash{border-color:#ffb3aa;background:rgba(201,32,26,.6)}
+#hint{margin-top:12px;font-size:15px;max-width:60ch}
+#clash{margin-top:12px;background:#fff;color:#b51812;font-weight:600;border-radius:6px;padding:8px 12px}
+#clash button{color:#2340d6;font-weight:600;min-height:44px;text-decoration:underline;text-underline-offset:3px}
+#clash :focus-visible{outline-color:#2340d6}
+#wishes{margin-bottom:20px}#wishes h3{font-size:20px;font-weight:800}#wishes>p{font-size:14px;margin-bottom:8px}
+#plan #ranked li{grid-template-columns:32px minmax(0,1fr) auto}
+#plan #ranked i{width:32px;border-radius:6px;color:#14161c;font-style:normal;font-weight:800;font-size:18px;display:grid;place-items:center}
+.acts{display:flex;align-items:center;gap:4px 10px}
+.mv{width:44px;height:44px;border-radius:8px;background:var(--cell);display:grid;place-items:center}
+.mv:hover{background:rgba(255,255,255,.3)}.mv[aria-disabled=true]{opacity:.35;cursor:default}
+.mv svg{width:18px;height:18px;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.k em{font-style:normal;font-weight:800;background:#14161c;color:#fff;border-radius:4px;padding:0 4px;margin-inline-end:3px}
+.k.alt{justify-content:center;padding-inline:0;border-left:2px dashed #14161c;border-radius:0 4px 4px 0}
+.k.alt em{background:none;color:inherit;padding:0;margin:0}
+#import{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:16px}
+#import button{min-height:44px;padding:0 16px;border-radius:8px;background:#fff;color:#1a2a86;font-weight:600}
+#import button:hover{background:#dfe5ff}
+#import p{flex:1 1 240px;font-size:14px;line-height:1.45}
+#plan li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,.25)}
+#plan{margin-top:16px}
+#plan i{width:14px;height:32px;border-radius:3px}
+#plan .open{text-align:start;font-weight:600}
+#plan .open:hover b{text-decoration:underline}
+#plan .open span{display:block;font-size:14px;font-weight:400;opacity:.9}
+
+dialog{width:min(620px,calc(100vw - 24px));max-height:calc(100% - 32px);border:0;border-radius:12px;padding:0;background:var(--bg);color:var(--ink);overflow-y:auto}
+dialog::backdrop{background:rgba(10,12,24,.55)}
+#info{padding:24px}
+#info h3{font-size:28px;line-height:1.15;font-weight:800;margin-bottom:4px}
+#info dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px;margin:18px 0}
+#info dt{color:var(--soft)}
+#info .foot{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.solid{background:var(--blue);color:var(--on-blue);font-weight:600;min-height:44px;padding:0 18px;border-radius:8px}
+#toast{position:fixed;left:50%;bottom:20px;translate:-50% 0;z-index:9;display:flex;gap:16px;align-items:center;background:#15171c;color:#fff;border:1px solid #4a4e58;border-radius:8px;padding:4px 16px;min-height:48px;max-width:calc(100vw - 24px)}
+#toast button{font-weight:600;text-decoration:underline;min-height:44px;flex:none}
+
+@media(max-width:480px){#plan .acts{grid-column:2/-1}#plan #ranked li,#plan #fixed li{grid-template-columns:auto minmax(0,1fr);gap:4px 12px}#dept{grid-column:1/-1;order:-1}#list li{grid-template-columns:minmax(0,1fr) 44px}#list .seat{grid-row:2;grid-column:1/-1;display:flex;align-items:center;gap:10px;text-align:start}#list .seat strong{font-size:14px}#list .bar{flex:1;margin:0}
+  #grid{--row:40px}#board header{gap:4px 10px}#board h2{font-size:23px}#grid .p span{display:none}#info{padding:18px}#board .k{font-size:13px;padding:3px}}
+@media(min-width:1040px){body{grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(460px,42%,680px)}#tabs{display:none}
+  body[data-view] #find,body[data-view] #board{display:block;grid-area:auto}.narrow{display:none}}
+@media(prefers-reduced-motion:no-preference){.chip,.c,.add{transition:background-color .12s}}
+</style>
+</head>
+<body data-view="find">
+
+<nav id="tabs" aria-label="檢視">
+  <button type="button" data-view="find">找課</button>
+  <button type="button" data-view="board">我的課表<span id="tabn"></span></button>
+</nav>
+
+<main id="find">
+  <h1>臺科大課程查詢</h1>
+  <p id="src"></p>
+  <button type="button" class="link" id="pull" data-act="pull" hidden>更新資料</button>
+
+  <form id="filters" role="search">
+    <input id="q" type="search" autocomplete="off" spellcheck="false" aria-label="搜尋課程" placeholder="課名、老師、課號或備註">
+    <div class="selects">
+      <select id="level" aria-label="學制"><option value="ug">大學部</option><option value="gr">研究所</option><option value="">大學部與研究所</option></select>
+      <select id="dept" aria-label="開課單位"><option value="">所有單位</option></select>
+      <select id="dim" aria-label="通識向度"><option value="">向度不限</option><option value="*">所有通識向度</option></select>
+      <select id="req" aria-label="必選修"><option value="">必修與選修</option><option value="必">必修</option><option value="選">選修</option></select>
+      <select id="credit" aria-label="學分數"><option value="">學分不限</option></select>
+    </div>
+    <div class="chips" id="chips">
+      <label class="chip"><input type="checkbox" id="seats">還有名額</label>
+      <label class="chip"><input type="checkbox" id="fit">不與課表衝堂</label>
+      <label class="chip" title="隱藏備註為「遴選不開放選修」或「不開放電腦選課」的課"><input type="checkbox" id="open">隱藏不開放自選</label>
+    </div>
+    <div id="slotbar" hidden>
+      <p>時段 <b id="slottext"></b></p>
+      <label class="chip"><input type="checkbox" id="within">整門課都在時段內</label>
+      <button type="button" class="link" data-act="slots">清除時段</button>
+    </div>
+  </form>
+
+  <div id="head">
+    <h2 id="count" class="num" aria-live="polite"></h2>
+    <button type="button" class="link" id="reset" data-act="reset">清除條件</button>
+    <select id="sort" aria-label="排序">
+      <option value="">預設排序</option><option value="left">剩餘名額多的在前</option>
+      <option value="hot">選課人數多的在前</option><option value="time">上課時間早的在前</option><option value="credit">學分多的在前</option>
+    </select>
+  </div>
+  <ul id="list"></ul>
+  <button type="button" class="link" id="more" data-act="more">顯示更多</button>
+  <div id="none" hidden><p>沒有符合的課。試著減少關鍵字，或清除條件。</p><button type="button" class="link" id="wider" data-act="wider"></button></div>
+</main>
+
+<aside id="board" aria-label="我的課表">
+  <header>
+    <h2>我的課表</h2><p id="sum" class="num"></p>
+    <button type="button" class="link" id="copy" data-act="copy">複製清單</button>
+    <button type="button" class="link" id="wipe" data-act="wipe">清空</button>
+  </header>
+  <div id="grid"></div>
+  <button type="button" class="link narrow" id="see" data-act="see" hidden></button>
+  <div id="clash" hidden><p id="clashtext" role="status"></p><button type="button" data-act="rank">互為備選，排入志願序</button></div>
+  <p id="hint">按課程旁的＋加入課表。點選或拖曳空格，就只列出那些時段的課；按星期或節次可一次選整排。怕沒抽中，就把備選的課也加進來，再排志願序。</p>
+  <div id="import">
+    <button type="button" data-act="pick">匯入選課清單</button>
+    <p>在學校選課系統的「選課清單」或志願登記頁按 Ctrl+S 存檔，再選那個 .html 檔，也可以直接拖進來。檔案只在你的瀏覽器裡讀取。</p>
+    <input type="file" id="pick" accept=".html,.htm" hidden>
+  </div>
+  <div id="plan">
+    <section id="wishes" hidden><h3>登記志願</h3><p>上面的優先。時間重疊或同一門課的志願互為備選，不算衝堂。</p><ol id="ranked"></ol></section>
+    <ul id="fixed"></ul>
+  </div>
+</aside>
+
+<dialog id="dlg" aria-labelledby="dname"><div id="info"></div></dialog>
+<div id="toast" role="status" hidden><span id="tmsg"></span><button type="button" data-act="undo" id="undo">復原</button></div>
+
+<script src="courses.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, m => `&#${m.charCodeAt(0)};`);
+const fmt = n => n.toLocaleString('en-US');
+
+/* Period times: NTUST Office of Academic Affairs. */
+const TIMES = {0:'07:10-08:00',1:'08:10-09:00',2:'09:10-10:00',3:'10:20-11:10',4:'11:20-12:10',5:'12:20-13:10',6:'13:20-14:10',
+  7:'14:20-15:10',8:'15:30-16:20',9:'16:30-17:20',10:'17:30-18:20',A:'18:25-19:15',B:'19:20-20:10',C:'20:15-21:05',D:'21:10-22:00'};
+const PERIODS = ['0','1','2','3','4','5','6','7','8','9','10','A','B','C','D'];
+const DAYS = 'MTWRFSU', DAYNAME = '一二三四五六日';
+const DIMS = {A:'人文素養',B:'當代文明',C:'美感與人生探索',D:'社會與歷史文化',E:'群己與制度發展',F:'自然與生命科學'};
+const COLORS = ['#ffd43b','#7ce0b8','#ff9d85','#8fd0ff','#d3b5ff','#ffa8d2','#cbe86b','#ffbd66','#7fe3e6','#e6d3b3','#b9c4ff','#f4f4f4'];
+const PLUS = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg>';
+const TICK = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5l4 4 8-9"/></svg>';
+const PAGE = 50, KEY = 'ntust-course-query';
+
+let DATA = window.CATALOG, ALL = [], BY = new Map();
+if (!DATA) {
+  $('src').textContent = '找不到 courses.js。請先在這個資料夾執行 uv run build.py，再重新整理。';
+  $('filters').hidden = $('head').hidden = $('more').hidden = $('board').hidden = $('tabs').hidden = true;
+} else {
+
+/* Same width, case and 臺/台 spelling on both sides of every text match. */
+const norm = s => String(s).normalize('NFKC').toLowerCase().replaceAll('臺', '台').replace(/\s+/g, ' ').trim();
+const pos = s => [DAYS.indexOf(s[0]), PERIODS.indexOf(s.slice(1))];
+const order = (a, b) => { const [d, p] = pos(a), [e, q] = pos(b); return d - e || p - q; };
+
+/* Consecutive periods on one day become one run. */
+function runs(slots) {
+  const out = [];
+  for (const s of [...slots].sort(order)) {
+    const [d, p] = pos(s), last = out.at(-1);
+    if (last && last.d === d && last.b === p - 1) last.b = p; else out.push({d, a: p, b: p});
+  }
+  return out;
+}
+const say = r => `週${DAYNAME[r.d]} ${PERIODS[r.a]}${r.b > r.a ? '–' + PERIODS[r.b] : ''}`;
+const clock = r => `${TIMES[PERIODS[r.a]].slice(0, 5)}–${TIMES[PERIODS[r.b]].slice(6)}`;
+
+function prepare(c) {
+  c.slots ??= []; c.tags ??= []; c.note ??= []; c.room ??= []; c.teacher ??= '';
+  c.dept = c.code.slice(0, 2);
+  /* NTUST course numbers: a third digit of 5 to 9 is graduate, except EP where it is only a serial. */
+  c.level = /^(?!EP)..[5-9]/.test(c.code) ? 'gr' : 'ug';
+  c.left = c.cap == null ? Infinity : c.cap - c.enrolled;
+  c.runs = runs(c.slots);
+  c.when = c.runs.map(say).join('、') || '時間未定';
+  c.first = c.runs[0] ? c.runs[0].d * 20 + c.runs[0].a : 999;
+  c.keys = [c.name, c.code, c.teacher, `${DATA.depts[c.dept] || ''} ${c.note.join(' ')}`].map(norm);
+}
+const deptName = d => DATA.depts[d] || d;
+
+/* ---- state ---- */
+const FILTERS = {q:'', level:'ug', dept:'', dim:'', req:'', credit:'', sort:'', seats:false, fit:false, open:false, within:false, tags:[], slots:[]};
+const S = {...structuredClone(FILTERS), plan:[], wish:[], view:'find'};
+const adopt = o => { for (const k in S) if (o && typeof o[k] === typeof S[k] && Array.isArray(o[k]) === Array.isArray(S[k])) S[k] = o[k]; };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+let shown = PAGE, hits = [], undo = null, timer = 0;
+
+const planned = () => S.plan.map(([code, k]) => ({c: BY.get(code), code, k})).filter(x => x.c);
+const inPlan = code => S.plan.some(p => p[0] === code);
+/* A planned course is either settled or a ranked wish; S.wish holds the codes in order, first choice first. */
+const rankOf = code => S.wish.indexOf(code) + 1;
+const overlap = (a, b) => a.slots.some(s => b.slots.includes(s));
+/* The first seven characters name the course and the last two its section, so they match between sections. */
+const rivals = (a, b) => overlap(a, b) || a.code.slice(0, 7) === b.code.slice(0, 7);
+/* Two wishes at the same time are alternatives. Any other overlap is a clash. */
+const clashes = c => planned().filter(x => x.code !== c.code && overlap(x.c, c) && !(rankOf(c.code) && rankOf(x.code))).map(x => x.c);
+
+/* An unplanned course that rivals a ranked one, and clashes with nothing settled, can join the ranking as another option. */
+const joins = c => !inPlan(c.code) && S.wish.some(w => BY.has(w) && rivals(BY.get(w), c)) && clashes(c).every(b => rankOf(b.code));
+
+/* The timetable if every first choice comes through: a wish that rivals an earlier one waits as its backup. */
+function outcome() {
+  const taken = planned().map(x => x.c).filter(c => !rankOf(c.code)), backup = new Map();
+  for (const c of S.wish.map(code => BY.get(code)).filter(Boolean)) {
+    const over = taken.find(t => rivals(t, c));
+    if (over) backup.set(c.code, over); else taken.push(c);
+  }
+  return {taken, backup};
+}
+
+/* ---- query ---- */
+const SLOT = /^[mtwrfsu](10|[0-9a-d])$/;
+function rank(c, terms) {
+  let worst = 0;
+  for (const t of terms) {
+    let i = c.keys.findIndex(k => k.includes(t));
+    if (i < 0) { if (!SLOT.test(t) || !c.slots.includes(t.toUpperCase())) return -1; i = 0; }
+    worst = Math.max(worst, i);
+  }
+  return worst;
+}
+function query(level = S.level) {
+  const terms = norm(S.q).split(' ').filter(Boolean), out = [];
+  const slots = new Set(S.slots), mine = new Set(S.fit ? planned().flatMap(x => x.c.slots) : []);
+  for (const c of ALL) {
+    if (level && c.level !== level) continue;
+    if (S.dept && c.dept !== S.dept) continue;
+    if (S.dim && (S.dim === '*' ? !c.dim : c.dim !== S.dim)) continue;
+    if (S.req && c.req !== S.req) continue;
+    if (S.credit && String(c.credit) !== S.credit) continue;
+    if (S.seats && c.left <= 0) continue;
+    if (S.open && c.closed) continue;
+    if (S.tags.some(t => !c.tags.includes(t))) continue;
+    if (S.fit && !inPlan(c.code) && c.slots.some(s => mine.has(s)) && !joins(c)) continue;
+    if (slots.size && !(c.slots.length && (S.within ? c.slots.every(s => slots.has(s)) : c.slots.some(s => slots.has(s))))) continue;
+    const r = rank(c, terms);
+    if (r >= 0) out.push([r, c]);
+  }
+  const by = {left: (a, b) => b.left - a.left, hot: (a, b) => b.enrolled - a.enrolled, time: (a, b) => a.first - b.first, credit: (a, b) => b.credit - a.credit}[S.sort];
+  return out.sort((a, b) => (by ? by(a[1], b[1]) : a[0] - b[0]) || (a[1].code < b[1].code ? -1 : 1)).map(x => x[1]);
+}
+
+/* ---- results ---- */
+function seat(c) {
+  if (c.cap == null) return `<div class="seat num"><strong>${c.enrolled} 人</strong>不限人數</div>`;
+  const full = c.left <= 0, pct = c.cap ? Math.min(100, c.enrolled / c.cap * 100) : 100;
+  return `<div class="seat num ${full ? 'full' : ''}"><strong>${full ? '已滿' : `剩 ${c.left}`}</strong>${c.enrolled} / ${c.cap}<span class="bar"><i style="width:${pct}%"></i></span></div>`;
+}
+const addBtn = c => { const on = inPlan(c.code);
+  return `<button type="button" class="add" data-act="toggle" data-code="${esc(c.code)}" aria-pressed="${on}" aria-label="${on ? '從課表移除' : '加入課表'} ${esc(c.name)}">${on ? TICK : PLUS}</button>`; };
+function conflict(c, tag) {
+  if (joins(c)) return `<${tag} class="spare">可當備選，加入後排為志願 ${S.wish.length + 1}</${tag}>`;
+  const bad = [...new Set(clashes(c).map(b => b.name))];
+  return bad.length ? `<${tag} class="warn">與${bad.map(esc).join('、')}衝堂</${tag}>` : '';
+}
+function row(c) {
+  return `<li data-code="${esc(c.code)}"><div><button type="button" class="open" data-act="info" data-code="${esc(c.code)}"><b>${esc(c.name)}</b>
+    <span class="meta">${esc(c.code)}　${esc(c.teacher || '教師未定')}　${esc(deptName(c.dept))}</span></button>
+    <span class="when num">${esc(c.when)}</span> <span class="meta" style="display:inline">　${c.credit} 學分　${esc(c.req)}修${c.dim ? `　${esc(c.dim)} 向度` : ''}</span>
+    ${conflict(c, 'div')}
+    ${c.closed || c.tags.length || rankOf(c.code) ? `<div>${rankOf(c.code) ? `<span class="tag">志願 ${rankOf(c.code)}</span>` : ''}${c.closed ? '<span class="tag">不開放自選</span>' : ''}${c.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
+    </div>${seat(c)}${addBtn(c)}</li>`;
+}
+function drawList() {
+  hits = query();
+  $('list').innerHTML = hits.slice(0, shown).map(row).join('');
+  $('count').textContent = `${fmt(hits.length)} 門課`;
+  $('none').hidden = hits.length > 0;
+  const other = !hits.length && S.level ? query('').length : 0;
+  $('wider').hidden = !other; $('wider').textContent = `看${S.level === 'ug' ? '研究所' : '大學部'}的 ${fmt(other)} 門`;
+  $('more').hidden = hits.length <= shown;
+  $('more').textContent = `顯示更多（還有 ${fmt(Math.max(0, hits.length - shown))} 門）`;
+  $('reset').hidden = Object.keys(FILTERS).every(k => k === 'sort' || k === 'within' || String(S[k]) === String(FILTERS[k]));
+  $('slotbar').hidden = $('see').hidden = !S.slots.length;
+  $('slottext').textContent = runs(S.slots).map(say).join('、');
+  $('see').textContent = `看這些時段的 ${fmt(hits.length)} 門課`;
+}
+function more() { const from = shown; shown += PAGE; $('list').insertAdjacentHTML('beforeend', hits.slice(from, shown).map(row).join(''));
+  $('more').hidden = hits.length <= shown; $('more').textContent = `顯示更多（還有 ${fmt(Math.max(0, hits.length - shown))} 門）`; }
+function filter() { shown = PAGE; drawList(); $('find').scrollTop = Math.min($('find').scrollTop, $('filters').offsetTop); save(); }
+
+/* ---- timetable ---- */
+let days = [], pers = [];
+const area = (r, extra = '') => `grid-column:${days.indexOf(r.d) + 2};grid-row:${pers.indexOf(r.a) + 2}/span ${r.b - r.a + 1};${extra}`;
+
+/* Weekends and period 0 get a line only when a course in view, a planned course or a chosen period needs it. */
+function drawGrid() {
+  const used = [...ALL.filter(c => !S.level || c.level === S.level || inPlan(c.code)).flatMap(c => c.slots), ...S.slots].map(pos);
+  const d = [...DAYS].map((_, i) => i).filter(d => d < 5 || used.some(u => u[0] === d));
+  const p = PERIODS.map((_, i) => i).filter(p => p > 0 || used.some(u => u[1] === 0));
+  if (String(d) === String(days) && String(p) === String(pers)) return;
+  days = d; pers = p;
+  $('grid').style.gridTemplate = `auto repeat(${pers.length},var(--row))/auto repeat(${days.length},minmax(0,1fr))`;
+  $('grid').innerHTML = days.map(d => `<button type="button" class="h" data-day="${d}" style="grid-column:${days.indexOf(d) + 2};grid-row:1" aria-label="選取星期${DAYNAME[d]}整天">${DAYNAME[d]}</button>`).join('')
+    + pers.map((p, i) => `<button type="button" class="h p num" data-per="${p}" style="grid-column:1;grid-row:${i + 2}" aria-label="選取每天第 ${PERIODS[p]} 節">${PERIODS[p]}<span style="margin-left:auto">${TIMES[PERIODS[p]].slice(0, 5)}</span></button>`).join('')
+    + pers.flatMap(p => days.map(d => `<button type="button" class="c" data-slot="${DAYS[d]}${PERIODS[p]}" aria-pressed="false" style="${area({d, a: p, b: p})}" aria-label="星期${DAYNAME[d]}第 ${PERIODS[p]} 節"></button>`)).join('');
+  paintSlots();
+}
+
+function drawBoard() {
+  drawGrid();
+  const list = planned(), blocks = list.flatMap(x => x.c.runs.map(r => ({...r, ...x})));
+  document.querySelectorAll('#grid .k').forEach(e => e.remove());
+  const over = (x, y) => x.d === y.d && x.a <= y.b && y.a <= x.b;
+  const html = [];
+  for (const d of days) {
+    /* Overlapping blocks share the column width: one lane each within a connected group. */
+    let group = [], end = -1;
+    const flush = () => {
+      group.sort((x, y) => rankOf(x.code) - rankOf(y.code) || x.a - y.a);
+      const lanes = [];
+      for (const b of group) {
+        let i = lanes.findIndex(l => !l.some(o => over(o, b))); if (i < 0) i = lanes.push([]) - 1;
+        lanes[i].push(b); b.lane = i;
+        b.clash = group.some(o => o !== b && over(o, b) && !(rankOf(o.code) && rankOf(b.code)));
+      }
+      /* Clashing blocks share the width evenly. Backups shrink to a numbered strip beside the preferred course. */
+      const n = lanes.length, soft = n > 1 && !group.some(b => b.clash), strip = Math.min(30, 60 / (n - 1));
+      for (const b of group) {
+        const alt = soft && b.lane > 0, no = rankOf(b.code);
+        const w = !soft ? 100 / n : alt ? strip : 100 - strip * (n - 1), left = !soft ? w * b.lane : alt ? 100 - strip * (n - b.lane) : 0;
+        html.push(`<button type="button" class="k ${b.clash ? 'clash' : ''} ${alt ? 'alt' : ''}" data-act="info" data-code="${esc(b.code)}" title="${no ? `志願 ${no}　` : ''}${esc(b.c.name)}　${esc(b.c.teacher)}"
+        ${alt ? `aria-label="志願 ${no} ${esc(b.c.name)}"` : ''} style="${area(b, `background:${COLORS[b.k % COLORS.length]};width:${w}%;margin-left:${left}%`)}"><span>${no ? `<em>${no}</em>` : ''}${alt ? '' : esc(b.c.name)}</span></button>`);
+      }
+      group = [];
+    };
+    for (const b of blocks.filter(b => b.d === d).sort((x, y) => x.a - y.a)) { if (b.a > end) flush(); group.push(b); end = Math.max(end, b.b); }
+    flush();
+  }
+  $('grid').insertAdjacentHTML('beforeend', html.join(''));
+
+  const {taken, backup} = outcome(), credits = taken.reduce((n, c) => n + c.credit, 0), pairs = [];
+  list.forEach((x, i) => list.slice(i + 1).forEach(y => { if (rankOf(x.code) && rankOf(y.code)) return; const s = x.c.slots.filter(t => y.c.slots.includes(t)); const tell = c => x.c.name === y.c.name ? `${c.name} ${c.code}` : c.name; if (s.length) pairs.push(`${tell(x.c)} 與 ${tell(y.c)}（${runs(s).map(say).join('、')}）`); }));
+  $('sum').textContent = list.length ? `${taken.length} 門，${credits} 學分${backup.size ? `，備選 ${backup.size} 門` : ''}` : '';
+  $('tabn').textContent = list.length ? `（${list.length}）` : '';
+  $('clash').hidden = !pairs.length; $('clashtext').textContent = `衝堂：${pairs.join('；')}`;
+  $('copy').hidden = $('wipe').hidden = !S.plan.length; $('hint').hidden = list.length > 2;
+  const line = (code, mark, acts) => { const c = BY.get(code), over = backup.get(code);
+    return `<li>${mark}${c ? `<button type="button" class="open" data-act="info" data-code="${esc(code)}"><b>${esc(c.name)}</b><span class="num">${esc(code)}　${esc(c.when)}　${c.credit} 學分${over ? `　${rankOf(over.code) ? `志願 ${rankOf(over.code)} 的備選` : `已有${esc(over.name)}`}` : ''}</span></button>` : `<span>${esc(code)} 不在這份課程資料中</span>`}
+      <div class="acts">${acts}<button type="button" class="link" data-act="toggle" data-code="${esc(code)}" aria-label="移除 ${esc(c ? c.name : code)}">移除</button></div></li>`; };
+  const paintOf = code => `background:${COLORS[S.plan.find(p => p[0] === code)[1] % COLORS.length]}`;
+  const move = (code, act, off, label, d) => `<button type="button" class="mv" data-act="${act}" data-code="${esc(code)}" aria-disabled="${off}" aria-label="${label}"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="${d}"/></svg></button>`;
+  $('wishes').hidden = !S.wish.length;
+  $('ranked').innerHTML = S.wish.map((code, i) => line(code, `<i style="${paintOf(code)}">${i + 1}</i>`,
+    move(code, 'up', i === 0, `志願 ${i + 1} 往前移`, 'M3 11l6-6 6 6') + move(code, 'down', i === S.wish.length - 1, `志願 ${i + 1} 往後移`, 'M3 7l6 6 6-6'))).join('');
+  $('fixed').innerHTML = S.plan.filter(([code]) => !rankOf(code)).map(([code]) => line(code, `<i style="${paintOf(code)}"></i>`,
+    `<button type="button" class="link" data-act="wish" data-code="${esc(code)}">排入志願</button>`)).join('');
+}
+const paintSlots = () => document.querySelectorAll('.c').forEach(e => e.setAttribute('aria-pressed', S.slots.includes(e.dataset.slot)));
+function setSlots(list, on) { const s = new Set(S.slots); list.forEach(x => on ? s.add(x) : s.delete(x)); S.slots = [...s].sort(order); paintSlots(); filter(); }
+const flip = list => setSlots(list, !list.every(s => S.slots.includes(s)));
+
+function ghost(c) {
+  document.querySelectorAll('.ghost').forEach(e => e.remove());
+  if (!c || inPlan(c.code)) return;
+  const bad = clashes(c).length && !joins(c) ? 'clash' : '';
+  $('grid').insertAdjacentHTML('beforeend', c.runs.map(r => `<div class="ghost ${bad}" style="${area(r)}"></div>`).join(''));
+}
+
+/* ---- actions ---- */
+function toast(msg, back) { undo = back || null; $('tmsg').textContent = msg; $('undo').hidden = !back; $('toast').hidden = false; clearTimeout(timer); timer = setTimeout(() => $('toast').hidden = true, 6000); }
+function refresh() {
+  /* Redrawing replaces the button that was pressed, so put keyboard focus back on its successor. */
+  const a = document.activeElement, box = a?.closest?.('#list,#plan,#info')?.id, {act, code} = a?.dataset || {};
+  ghost(null); drawBoard(); drawList(); save();
+  if ($('dlg').open) info(BY.get($('dlg').dataset.code));
+  if (box && act) document.querySelector(`#${box} [data-act="${act}"][data-code="${CSS.escape(code || '')}"]`)?.focus({preventScroll: true});
+}
+function setPlan(plan, msg, wish = S.wish) {
+  const old = {plan: S.plan, wish: S.wish};
+  S.plan = plan; S.wish = wish.filter(inPlan); refresh();
+  if (msg) toast(msg, () => { Object.assign(S, old); refresh(); });
+}
+/* Each added course takes the first colour not in use. */
+function extend(plan, codes) {
+  const out = [...plan];
+  for (const code of codes) { let k = 0; while (out.some(p => p[1] === k)) k++; out.push([code, k]); }
+  return out;
+}
+function toggle(code) {
+  const name = BY.get(code)?.name || code;
+  if (inPlan(code)) return setPlan(S.plan.filter(p => p[0] !== code), `已移除 ${name}`);
+  const c = BY.get(code), bad = clashes(c);
+  if (joins(c)) return setPlan(extend(S.plan, [code]), `已加入 ${name}，排為志願 ${S.wish.length + 1}`, [...S.wish, code]);
+  setPlan(extend(S.plan, [code]), bad.length ? `已加入，但與${bad.map(b => b.name).join('、')}衝堂` : `已加入 ${name}`);
+}
+/* The 選課清單 page saved from the school's course selection system. It holds the student's name, so only
+   course codes and the semester are taken from it, and nothing is sent anywhere. */
+const CODE = /^[0-9A-Z]{2}[0-9G][0-9A-Z]{4}[0-9]{2}$/;
+async function importList(file) {
+  if (!file) return;
+  let doc;
+  try { doc = new DOMParser().parseFromString(await file.text(), 'text/html'); } catch { return toast('讀不到這個檔案'); }
+  const codesIn = cells => [...new Set(cells.map(e => e.textContent.trim()).filter(t => CODE.test(t)))];
+  /* A table with a 志願序 column is the school's own ranking, so only that table counts on such a page. */
+  const order = codesIn([...doc.querySelectorAll('table')].map(t => [...t.rows].flatMap(r => [...r.cells])).filter(cells => cells.some(c => c.textContent.trim() === '志願序')).flat());
+  const codes = order.length ? order : codesIn([...doc.querySelectorAll('td')]);
+  if (!codes.length) return toast('這個檔案裡沒有課號。請選「選課清單」頁存下的 .html 檔');
+  const term = /選課清單\s*[(（](\d{3}[12H])[)）]/.exec(doc.body.textContent)?.[1];
+  if (term && DATA.semester && term !== DATA.semester) return toast(`沒有匯入：這份清單是 ${term} 學期，目前的課程資料是 ${DATA.semester} 學期`);
+  const fresh = codes.filter(c => !inPlan(c)), had = codes.length - fresh.length, lost = fresh.filter(c => !BY.has(c)).length;
+  if (order.length) return setPlan(extend(S.plan, fresh), `已依學校的順序匯入 ${order.length} 個志願${lost ? `。有 ${lost} 門不在課程資料中` : ''}`, [...order, ...S.wish.filter(w => !order.includes(w))]);
+  const alts = unranked(codes);
+  if (!fresh.length && !alts.length) return toast(`清單裡的 ${had} 門課都已在課表中`);
+  setPlan(extend(S.plan, fresh), `已匯入 ${fresh.length} 門課${had ? `，另外 ${had} 門原本就在課表中` : ''}${lost ? `。有 ${lost} 門不在課程資料中` : ''}${alts.length ? `。時間重疊的 ${alts.length} 門已排入志願序，請確認先後` : ''}`, [...S.wish, ...alts]);
+}
+function wish(code) {
+  if (rankOf(code)) return setPlan(S.plan, '已移出志願序，仍在課表中', S.wish.filter(w => w !== code));
+  setPlan(S.plan, `已排為志願 ${S.wish.length + 1}`, [...S.wish, code]);
+}
+function shift(code, by) {
+  const i = S.wish.indexOf(code), j = i + by, next = [...S.wish];
+  if (i < 0 || j < 0 || j >= next.length) return;
+  [next[i], next[j]] = [next[j], next[i]]; setPlan(S.plan, '', next);
+}
+/* Codes, in the given order, that overlap another one of them and are not ranked yet. */
+const unranked = codes => codes.filter(a => !rankOf(a) && BY.has(a) && codes.some(b => b !== a && BY.has(b) && overlap(BY.get(a), BY.get(b))));
+
+async function copy() {
+  const codes = [...S.plan.map(p => p[0]).filter(c => !rankOf(c)), ...S.wish];
+  const text = codes.map(code => { const c = BY.get(code), no = rankOf(code); return [code, ...(c ? [c.name, c.teacher, c.when, `${c.credit} 學分`] : []), ...(no ? [`志願 ${no}`] : [])].join('\t'); }).join('\n');
+  try { await navigator.clipboard.writeText(text); toast('已複製課號、課名、教師、時間與學分'); } catch { toast('瀏覽器不允許複製'); }
+}
+function info(c) {
+  const same = ALL.filter(x => x.name === c.name).length - 1, on = inPlan(c.code);
+  const lim = n => n == null ? '不限' : ` ${n} 人`;
+  const rows = [
+    ['時間', c.runs.map(r => `${say(r)} 節，${clock(r)}`).join('<br>') || '未定'],
+    c.room.length && ['教室', esc(c.room.join('、'))],
+    ['學分', `${c.credit} 學分，${esc(c.req)}修，${c.term === '全' ? '全學年' : '半學年'}`],
+    c.dim && ['通識向度', `${esc(c.dim)} ${esc(DIMS[c.dim] || '')}`],
+    ['每週時數', `上課 ${c.lecture ?? 0}，實習 ${c.lab ?? 0}`],
+    ['選課人數', `${c.enrolled} 人，其中境外生 ${c.foreign ?? 0} 人`],
+    ['人數上限', `加退選${lim(c.cap)}，初選${lim(c.cap0)}`],
+    (c.ntu || c.ntnu) && ['校際名額', `臺大 ${c.ntu ?? 0}，臺師大 ${c.ntnu ?? 0}`],
+    c.note.length && ['備註', c.note.map(esc).join('<br>')],
+  ].filter(Boolean);
+  $('dlg').dataset.code = c.code;
+  $('info').innerHTML = `<h3 id="dname">${esc(c.name)}</h3><p class="meta">${esc(c.code)}　${esc(c.teacher || '教師未定')}　${esc(deptName(c.dept))}</p>
+    ${conflict(c, 'p')}
+    <dl class="num">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+    <div class="foot"><button type="button" class="solid" data-act="toggle" data-code="${esc(c.code)}">${on ? '從課表移除' : '加入課表'}</button>
+    ${on ? `<button type="button" class="link" data-act="wish" data-code="${esc(c.code)}">${rankOf(c.code) ? '移出志願序' : '排入志願'}</button>` : ''}
+    ${same ? `<button type="button" class="link" data-act="same" data-code="${esc(c.code)}">看同名的其他 ${same} 班</button>` : ''}
+    <button type="button" class="link" data-act="close" style="margin-left:auto">關閉</button></div>`;
+  if (!$('dlg').open) $('dlg').showModal();
+}
+function view(v) { S.view = v; document.body.dataset.view = v; document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v)); save(); }
+function fill() {
+  for (const k of ['q', 'level', 'dept', 'dim', 'req', 'credit', 'sort']) { $(k).value = S[k]; if ($(k).value !== S[k]) S[k] = $(k).value = ''; }
+  for (const k of ['seats', 'fit', 'open', 'within']) $(k).checked = S[k];
+  document.querySelectorAll('[data-tag]').forEach(e => e.checked = S.tags.includes(e.dataset.tag));
+  paintSlots();
+}
+function reset(keep = {}) { Object.assign(S, structuredClone(FILTERS), {sort: S.sort}, keep); fill(); drawBoard(); filter(); }
+
+const ACTS = {
+  more, copy, pick: () => $('pick').click(), pull: () => pull(), wider: () => { S.level = S.level === 'ug' ? 'gr' : 'ug'; fill(); drawBoard(); filter(); }, see: () => view('find'), close: () => $('dlg').close(),
+  toggle: c => toggle(c), info: c => info(BY.get(c)),
+  same: c => { $('dlg').close(); view('find'); reset({q: BY.get(c).name, level: ''}); $('find').scrollTop = 0; },
+  slots: () => { S.slots = []; paintSlots(); filter(); }, reset: () => reset(),
+  wish, up: c => shift(c, -1), down: c => shift(c, 1),
+  rank: () => setPlan(S.plan, '已排入志願序，用箭頭調整先後', [...S.wish, ...unranked(S.plan.map(p => p[0]))]),
+  wipe: () => setPlan([], '已清空課表'),
+  undo: () => { undo?.(); $('toast').hidden = true; },
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ACTS[b.dataset.act](b.dataset.code); else if (e.target === $('dlg')) $('dlg').close(); });
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) view(b.dataset.view); });
+
+$('pick').addEventListener('change', async e => { await importList(e.target.files[0]); e.target.value = ''; });
+addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); view('board'); importList(e.dataTransfer.files[0]); } });
+$('filters').addEventListener('submit', e => e.preventDefault());
+$('find').addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.tag) S.tags = DATA.tags.filter(x => x === t.dataset.tag ? t.checked : S.tags.includes(x));
+  else if (t.id in S) S[t.id] = t.type === 'checkbox' ? t.checked : t.value;
+  else return;
+  if (t.id === 'level') drawBoard();
+  filter();
+});
+document.addEventListener('keydown', e => { if (e.key === '/' && !/INPUT|SELECT/.test(e.target.tagName) && !$('dlg').open) { e.preventDefault(); view('find'); $('q').focus(); $('q').select(); } });
+
+/* Mouse drags paint periods; touch and keyboard toggle one at a time so the page can still scroll. */
+let paint = null, mouse = false;
+$('grid').addEventListener('pointerdown', e => { const c = e.target.closest('.c'); mouse = e.pointerType === 'mouse'; if (c && mouse && e.button === 0) { paint = !S.slots.includes(c.dataset.slot); setSlots([c.dataset.slot], paint); } });
+$('grid').addEventListener('pointerover', e => { const c = e.target.closest('.c'); if (c && paint !== null) setSlots([c.dataset.slot], paint); });
+addEventListener('pointerup', () => paint = null); addEventListener('pointercancel', () => paint = null);
+$('grid').addEventListener('click', e => {
+  const b = e.target.closest('.c,.h'); if (!b) return;
+  if (b.dataset.day) flip(pers.map(p => DAYS[b.dataset.day] + PERIODS[p]));
+  else if (b.dataset.per) flip(days.map(d => DAYS[d] + PERIODS[b.dataset.per]));
+  else if (!mouse || e.detail === 0) flip([b.dataset.slot]);
+});
+for (const [on, off] of [['pointerover', 'pointerleave'], ['focusin', 'focusout']]) {
+  $('list').addEventListener(on, e => ghost(BY.get(e.target.closest('li')?.dataset.code)));
+  $('list').addEventListener(off, () => ghost(null));
+}
+
+/* ---- data ---- */
+const STALE = 10 * 60e3;
+const LISTS = Object.fromEntries(['dept', 'dim', 'credit'].map(id => [id, $(id).innerHTML]));
+const semester = s => { const m = /^(\d+)([12H])$/.exec(s || ''); return m ? `${m[1]} 學年度${{1: '第 1 學期', 2: '第 2 學期', H: '暑期'}[m[2]]}，` : ''; };
+const asof = () => DATA.asof.length > 10 ? new Date(DATA.asof).toLocaleString('zh-TW', {dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23'}) : DATA.asof;
+
+function load(data) {
+  DATA = data; ALL = data.courses; ALL.forEach(prepare); BY = new Map(ALL.map(c => [c.code, c]));
+  const count = (key, v) => ALL.filter(c => String(c[key]) === String(v)).length;
+  const options = (id, list) => $(id).innerHTML = LISTS[id] + list.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+  options('dept', Object.keys(DATA.depts).map(d => [d, `${d} ${DATA.depts[d]}（${count('dept', d)}）`]));
+  options('dim', [...new Set(ALL.map(c => c.dim).filter(Boolean))].sort().map(d => [d, `${d} ${DIMS[d] || ''}（${count('dim', d)}）`]));
+  options('credit', [...new Set(ALL.map(c => c.credit))].sort((a, b) => a - b).map(n => [n, `${n} 學分（${count('credit', n)}）`]));
+  document.querySelectorAll('[data-tag]').forEach(e => e.parentElement.remove());
+  $('chips').insertAdjacentHTML('beforeend', DATA.tags.map((t, i) => `<label class="chip"><input type="checkbox" id="tag${i}" data-tag="${esc(t)}">${esc(t)}</label>`).join(''));
+  $('level').hidden = !count('level', 'gr');
+  $('src').textContent = `${semester(DATA.semester)}人數為 ${asof()} 的資料。非官方工具，選課前請以學校系統為準。`;
+  $('pull').hidden = !DATA.live;
+}
+
+/* Only the page served by build.py --serve can do this: the school site does not answer other web pages. */
+let busy = false, retryAt = 0;
+async function pull(quiet) {
+  if (busy) return;
+  busy = $('pull').disabled = true; $('pull').textContent = '更新中…';
+  try {
+    const reply = await fetch('refresh', {method: 'POST'}), data = await reply.json();
+    if (!reply.ok) throw new Error(data.error);
+    load({...data, live: true}); fill(); refresh();
+    if (!quiet) toast('已更新為最新人數');
+  } catch (e) { console.warn(e); retryAt = Date.now() + STALE; toast(`更新失敗，仍顯示 ${asof()} 的資料`); }
+  busy = $('pull').disabled = false; $('pull').textContent = '更新資料';
+}
+const pullIfStale = () => { if (DATA.live && Date.now() >= retryAt && document.visibilityState === 'visible' && !(Date.now() - new Date(DATA.asof) < STALE)) pull(true); };
+
+const start = kept => {
+  try { adopt(JSON.parse(localStorage.getItem(KEY))); } catch {}
+  adopt(kept?.S);
+  S.wish = S.wish.filter(inPlan);
+  load(DATA); fill(); view(S.view === 'board' ? 'board' : 'find'); drawBoard(); drawList();
+  pullIfStale(); setInterval(pullIfStale, 60e3); document.addEventListener('visibilitychange', pullIfStale);
+};
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({S}));
+hot?.ready ? hot.ready(start) : start();
+}
+}
+</script>
+</body>
+</html>
