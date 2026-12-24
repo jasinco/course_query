@@ -130,6 +130,9 @@ func (s *store) handler() http.Handler {
 	mux.HandleFunc("PUT /api/plan", s.putPlan)
 	mux.HandleFunc("POST /api/refresh", s.postRefresh)
 	mux.HandleFunc("POST /api/classes/{dept}/{year}", s.postClass)
+	mux.HandleFunc("GET /api/grades", s.getGrades)
+	mux.HandleFunc("POST /api/grades/{code}", s.postGrades)
+	mux.HandleFunc("PUT /api/grades/token", s.putToken)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusNotFound, fmt.Errorf("no %s %s; see GET /api", r.Method, r.URL.Path))
 	})

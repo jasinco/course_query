@@ -39,7 +39,7 @@ func loadThrottle(dir string) *throttle {
 type tooSoon struct{ until time.Time }
 
 func (e *tooSoon) Error() string {
-	return "waiting until " + e.until.Local().Format("15:04") + " before contacting the school's site again"
+	return "waiting until " + e.until.Local().Format("15:04") + " before asking the site again"
 }
 
 // run calls download if enough time has passed, and records the outcome.

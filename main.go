@@ -68,6 +68,8 @@ type store struct {
 
 	classes   sync.Mutex // held while a class list is looked up
 	lastClass time.Time  // when the school was last asked for one
+
+	book gradeBook // past grades from myNTUST
 }
 
 func newStore(semester string) (*store, error) {
@@ -92,6 +94,7 @@ func newStore(semester string) (*store, error) {
 	}
 	s := &store{semester: semester, path: filepath.Join(dir, name+".json"), throttle: loadThrottle(dir),
 		plans: planFiles{dir: filepath.Join(config, "course-query")}}
+	s.book.load(s.gradesPath())
 	if b, err := os.ReadFile(s.path); err == nil {
 		c := new(Catalog)
 		if json.Unmarshal(b, c) == nil && len(c.Courses) > 0 {

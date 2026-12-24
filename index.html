@@ -171,6 +171,8 @@ dialog::backdrop{background:light-dark(rgba(255,255,255,.82),rgba(23,23,23,.82))
 #paste #pfound{min-height:1.55em;margin-bottom:8px;color:var(--ink)}
 #info dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 28px;margin:22px 0}
 #info dt{color:var(--soft)}
+#past b{font-weight:600}#past p{color:var(--soft)}#past a{color:inherit;text-underline-offset:4px}#past .link{min-height:0}
+#past form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#past input{flex:1 1 180px;height:44px;padding:0 12px;border:1px solid var(--mid);border-radius:4px;background:none}
 #info .foot{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
 .solid,.line{min-height:44px;padding:0 20px;border-radius:4px;border:1px solid var(--ink)}
 .solid{background:var(--ink);color:var(--bg)}.solid:hover{opacity:.82}.solid:disabled{opacity:.35;cursor:default}
@@ -446,11 +448,14 @@ function conflict(c, tag) {
   const bad = [...new Set(clashes(c).map(b => b.name))];
   return bad.length ? `<${tag} class="warn">與${bad.map(esc).join('、')}衝堂</${tag}>` : '';
 }
+/* The list shows a past GPA only if the same teacher gave it. */
+const GRADES = new Map(); let hasToken = false;
+const gpa = code => { const g = GRADES.get(code); return g?.sameTeacher ? `　GPA ${g.gpa.toFixed(2)}` : ''; };
 function row(c) {
   const clash = free ? '' : conflict(c, 'div');
   return `<li data-code="${esc(c.code)}">${week(c, clash.includes('"warn"'))}<div><button type="button" class="open" data-act="info" data-code="${esc(c.code)}"><b>${esc(c.name)}</b>
     <span class="meta">${esc(c.code)}　${esc(c.teacher || '教師未定')}　${esc(deptName(c.dept))}</span></button>
-    <span class="when num">${esc(c.when)}</span> <span class="meta" style="display:inline">　${c.credit} 學分　${esc(c.req)}修${c.dim ? `　${esc(c.dim)} 向度` : ''}</span>
+    <span class="when num">${esc(c.when)}</span> <span class="meta" style="display:inline">　${c.credit} 學分　${esc(c.req)}修${c.dim ? `　${esc(c.dim)} 向度` : ''}<span data-gpa="${esc(c.code)}">${gpa(c.code)}</span></span>
     ${clash}
     ${c.closed || c.tags.length || rankOf(c.code) ? `<div>${rankOf(c.code) ? `<span class="tag">志願 ${rankOf(c.code)}</span>` : ''}${c.closed ? '<span class="tag">不開放自選</span>' : ''}${c.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
     </div>${seat(c)}${sheetBtn(c, '大綱', 'sy')}${addBtn(c)}</li>`;
@@ -690,6 +695,7 @@ function info(c) {
     ['人數上限', `加退選${lim(c.cap)}，初選${lim(c.cap0)}`],
     (c.ntu || c.ntnu) && ['校際名額', `臺大 ${c.ntu ?? 0}，臺師大 ${c.ntnu ?? 0}`],
     c.note.length && ['備註', c.note.map(esc).join('<br>')],
+    LIVE && ['過去成績', '<div id="past"></div>'],
   ].filter(Boolean);
   $('dlg').dataset.code = c.code;
   $('info').innerHTML = `<h3 id="dname">${esc(c.name)}</h3><p class="meta">${esc(c.code)}　${esc(c.teacher || '教師未定')}　${esc(deptName(c.dept))}</p>
@@ -701,6 +707,7 @@ function info(c) {
     ${same ? `<button type="button" class="link" data-act="same" data-code="${esc(c.code)}">看同名的其他 ${same} 班</button>` : ''}
     <button type="button" class="link" data-act="close" style="margin-left:auto">關閉</button></div>`;
   if (!$('dlg').open) $('dlg').showModal();
+  past(c);
 }
 function view(v) { S.view = v; document.body.dataset.view = v; document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v)); save(); }
 function fill() {
@@ -714,6 +721,7 @@ function reset(keep = {}) { Object.assign(S, structuredClone(FILTERS), {sort: S.
 const ACTS = {
   more, copy, paste, put, nopaste: () => $('paste').close(), show: () => { free = !free; drawBoard(); filter(); }, pick: () => $('pick').click(), pull: () => pull(), wider: () => { S.level = S.level === 'ug' ? 'gr' : 'ug'; fill(); drawBoard(); pickClass(); }, see: () => view('find'), close: () => $('dlg').close(),
   toggle: c => toggle(c), info: c => info(BY.get(c)),
+  token: () => { $('past').innerHTML = tokenForm(''); $('past').querySelector('input').focus(); },
   same: c => { $('dlg').close(); view('find'); reset({q: BY.get(c).name, level: ''}); $('find').scrollTop = 0; },
   slots: () => { S.slots = []; paintSlots(); filter(); }, reset: () => reset(),
   site: c => openSite(BY.get(c)), shut: () => $('site').close(),
@@ -884,6 +892,44 @@ async function pickClass() {
   }
 }
 
+/* Past grades come from myNTUST, where students share them. The server asks its API with the user's own token, one
+   course at a time and only when its details are open. They may be from another section or teacher, so say whose. */
+const SCORES = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D', 'E', 'X'];
+let grading = null;
+function pastText(g) {
+  if (!g) return 'myNTUST 沒有這門課的成績';
+  const spread = SCORES.filter(s => g.distribution?.[s]).map(s => `${s}&nbsp;${g.distribution[s]}`).join('、');
+  return `<b>平均 GPA ${g.gpa.toFixed(2)}</b>，${g.students} 人<p>${spread}</p><p>${semester(g.semester)}${esc(g.teacher || '教師未定')}${g.sameTeacher ? '' : '（不是這學期的老師）'}，資料來自 <a href="https://myntust.com/courses/${encodeURIComponent(g.code)}" target="_blank" rel="noopener">myNTUST</a></p>`;
+}
+const tokenForm = why => `<p>${why}到 <a href="https://myntust.com/api/management" target="_blank" rel="noopener">myNTUST</a> 申請 API Token（要先驗證信箱和學號），再貼到這裡。Token 只存在這台電腦，查詢成績時才會傳給 myNTUST。</p>
+  <form id="tokenform"><input type="password" autocomplete="off" required aria-label="myNTUST API Token" placeholder="API Token"><button class="line">儲存</button></form>`;
+async function past(c) {
+  grading?.abort(); grading = null;
+  if (!LIVE) return;
+  const at = $('past'), known = GRADES.has(c.code);
+  if (known) at.innerHTML = pastText(GRADES.get(c.code));
+  else if (!hasToken) return at.innerHTML = '<button type="button" class="link" data-act="token">設定 myNTUST Token 來查詢</button>';
+  else at.textContent = '查詢中…';
+  const mine = grading = new AbortController();
+  try {
+    const {ok, status, data} = await call(`grades/${c.code}`, 'POST', null, mine.signal);
+    if (mine !== grading) return;
+    if (ok) {
+      GRADES.set(c.code, data.grades); at.innerHTML = pastText(data.grades);
+      document.querySelectorAll(`[data-gpa="${CSS.escape(c.code)}"]`).forEach(e => e.textContent = gpa(c.code));
+    } else if (known) return;
+    else if (status === 409) at.innerHTML = tokenForm('myNTUST 不接受目前的 Token。');
+    else at.textContent = data.until ? `${hour(data.until)} 後可以再查` : '現在查不到，請稍後再試';
+  } catch (e) { if (mine === grading && !known) { console.warn(e); at.textContent = '現在查不到，請稍後再試'; } }
+}
+$('info').addEventListener('submit', async e => {
+  e.preventDefault();
+  const box = e.target.querySelector('input'), {ok} = await call('grades/token', 'PUT', {token: box.value.trim()}).catch(() => ({}));
+  if (!ok) { box.setCustomValidity('這不像是 API Token，請重新複製'); box.reportValidity(); box.addEventListener('input', () => box.setCustomValidity(''), {once: true}); return; }
+  hasToken = true; past(BY.get($('dlg').dataset.code));
+});
+$('dlg').addEventListener('close', () => { grading?.abort(); grading = null; });
+
 /* The server keeps the timetable in a file that other programs can change too. Every version has a number, rev, and
    the server refuses a change that was based on an older one. rev is -1 until the first version has been read. */
 let rev = -1, stored = '', refused = '', sending = false;
@@ -935,6 +981,7 @@ const start = kept => {
   load(DATA); fill(); view(S.view === 'board' ? 'board' : 'find'); drawBoard(); pickClass();
   pullIfOld(); setInterval(pullIfOld, 60e3); document.addEventListener('visibilitychange', pullIfOld);
   watch(); setInterval(watch, 3000); document.addEventListener('visibilitychange', watch);
+  if (LIVE) call('grades').then(({ok, data}) => { if (!ok) return; hasToken = data.token; for (const [code, g] of Object.entries(data.grades)) GRADES.set(code, g); drawList(); }).catch(console.warn);
 };
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({S}));
