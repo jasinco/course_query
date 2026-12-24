@@ -239,7 +239,7 @@ const PAGE = 50, KEY = 'ntust-course-query';
 
 let DATA = window.CATALOG, ALL = [], BY = new Map();
 if (!DATA) {
-  $('src').textContent = '找不到 courses.js。請先在這個資料夾執行 uv run build.py，再重新整理。';
+  $('src').textContent = '找不到 courses.js。請先在這個資料夾執行 go run . -download，再重新整理。';
   $('filters').hidden = $('head').hidden = $('more').hidden = $('board').hidden = $('tabs').hidden = true;
 } else {
 
@@ -628,17 +628,23 @@ function load(data) {
   $('pull').hidden = !DATA.live;
 }
 
-/* Only the page served by build.py --serve can do this: the school site does not answer other web pages. */
+/* Only the page served by course-query can do this: the school site does not answer other web pages. */
 let busy = false, retryAt = 0;
 async function pull(quiet) {
   if (busy) return;
   busy = $('pull').disabled = true; $('pull').textContent = '更新中…';
   try {
     const reply = await fetch('refresh', {method: 'POST'}), data = await reply.json();
-    if (!reply.ok) throw new Error(data.error);
+    if (!reply.ok) throw Object.assign(new Error(data.error), {until: Date.parse(data.until), early: reply.status === 429});
     load({...data, live: true}); fill(); refresh();
     if (!quiet) toast('已更新為最新人數');
-  } catch (e) { console.warn(e); retryAt = Date.now() + RETRY; toast(`更新失敗，仍顯示 ${asof()} 的資料`); }
+  } catch (e) {
+    /* The server spaces out its downloads and says when the next one may start. */
+    console.warn(e); retryAt = e.until || Date.now() + RETRY;
+    const next = e.until ? `，${new Date(e.until).toLocaleTimeString('zh-TW', {timeStyle: 'short', hourCycle: 'h23'})} 後可以再試` : '';
+    if (!e.early) toast(`更新失敗${next}。仍顯示 ${asof()} 的資料`);
+    else if (!quiet) toast(`為了不給學校網站太多負擔，更新要隔一段時間${next}`);
+  }
   busy = $('pull').disabled = false; $('pull').textContent = '更新資料';
 }
 /* Downloads happen on the button, or by themselves once a day: when the data is from an earlier date than today. */
