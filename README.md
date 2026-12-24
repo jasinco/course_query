@@ -27,12 +27,18 @@
 ```sh
 git clone https://github.com/jasinco/course_query.git
 cd course_query
+make run
+```
+
+`make run` 會先產生網頁，再編譯並開啟程式。更新原始碼後，再執行一次就會重新產生有變動的部分。只想編譯的話用 `make`，要加[選項](#選項)就寫成 `make run ARGS="-semester 1151"`。
+
+沒有 `make`（例如在 Windows 上）時，依序執行：
+
+```sh
 pnpm --dir frontend install
 pnpm --dir frontend build
 go run .
 ```
-
-中間兩行會產生網頁 `frontend/dist/index.html`，Go 程式會把它包進去，所以第一次執行和每次更新原始碼後都要做。
 
 兩種方式都會自動開啟瀏覽器到 <http://127.0.0.1:8765>。第一次執行要先下載課程資料，大約 20 秒。按 Ctrl+C 結束。
 
@@ -156,9 +162,9 @@ cd plugins/firefox && zip -r ../../course-query.xpi .
 
 `go test ./...` 不會連線到學校網站。
 
-修改網頁時，先讓程式在一個終端機視窗執行，再到 `frontend` 資料夾執行 `pnpm dev`，開啟它顯示的網址，存檔後畫面就會更新。這個網頁用的是執行中程式的資料，所以改到的是你真正的課表。
+修改網頁時執行 `make dev`，開啟它顯示的網址，存檔後畫面就會更新。如果程式已經在執行，就會使用它的資料，否則會自動啟動一個，按 Ctrl+C 時一起結束。這個網頁改到的是你真正的課表。
 
-改好後執行 `pnpm build`（會先檢查型別），再重新啟動程式。
+改好後執行 `make`（會先檢查型別），再重新啟動程式。
 
 ### 發佈新版本
 
