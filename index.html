@@ -4,167 +4,199 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>臺科大課程查詢</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%232340d6' d='M8 2.6C14 1.8 20 2 24.6 2.5c3.8.5 5.1 2.5 5.2 5.9.3 5.4.2 10.6-.1 15.3-.3 3.8-2.1 5.7-5.7 6-5.4.5-10.8.4-15.9 0-3.6-.3-5.6-2.1-5.8-5.7C1.9 18.6 2 13.4 2.3 8.2 2.5 4.8 4.5 3 8 2.6Z'/%3E%3Cg stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath fill='%23ffd43b' stroke='%23ffd43b' d='m6.3 7 4.6-.2.2 9.8-4.6.2Z'/%3E%3Cpath fill='%23fff' stroke='%23fff' d='m6.6 20.7 4.5-.1.1 4.3-4.5.1Z'/%3E%3Cpath fill='%23ff9d85' stroke='%23ff9d85' d='m13.8 12.7 4.5-.2.2 12.2-4.5.2Z'/%3E%3Cpath fill='%237ce0b8' stroke='%237ce0b8' d='m21.1 6.8 4.5.1.1 8-4.5.1Z'/%3E%3C/g%3E%3C/svg%3E">
-<meta name="claude:search" content="An unofficial course finder and timetable planner for one semester at Taiwan Tech (NTUST), in Traditional Chinese. Search by course, teacher, code or note, filter by department, dimension, language and free seats, import a saved course list, and paint empty periods on a weekly grid to find courses that fit. Added courses appear as coloured blocks on a blue timetable with credit totals and clash warnings. Also known as a course catalogue, class search or schedule builder.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23171717' d='M8 2.6C14 1.8 20 2 24.6 2.5c3.8.5 5.1 2.5 5.2 5.9.3 5.4.2 10.6-.1 15.3-.3 3.8-2.1 5.7-5.7 6-5.4.5-10.8.4-15.9 0-3.6-.3-5.6-2.1-5.8-5.7C1.9 18.6 2 13.4 2.3 8.2 2.5 4.8 4.5 3 8 2.6Z'/%3E%3Cg stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath fill='%23d4d4d4' stroke='%23d4d4d4' d='m6.3 7 4.6-.2.2 9.8-4.6.2Z'/%3E%3Cpath fill='%23fff' stroke='%23fff' d='m6.6 20.7 4.5-.1.1 4.3-4.5.1Z'/%3E%3Cpath fill='%23fff' stroke='%23fff' d='m13.8 12.7 4.5-.2.2 12.2-4.5.2Z'/%3E%3Cpath fill='%23a3a3a3' stroke='%23a3a3a3' d='m21.1 6.8 4.5.1.1 8-4.5.1Z'/%3E%3C/g%3E%3C/svg%3E">
+<meta name="claude:search" content="An unofficial course finder and timetable planner for one semester at Taiwan Tech (NTUST), in Traditional Chinese. Search by course, teacher, code or note, filter by department, dimension, language and free seats, import a saved course list, and paint empty periods on a weekly grid to find courses that fit. Each result has a small map of its week beside the user's own courses. Added courses appear as softly tinted blocks, the only colour on a plain black and white page with credit totals and clash warnings. Also known as a course catalogue, class search or schedule builder.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#171717" media="(prefers-color-scheme:dark)">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap">
 <style>
+/* A neutral grey scale. Black marks what is chosen or can be pressed, grey blocks are the user's courses, and red, the
+   only colour, means a clash or a full course. Controls stay recognisable: boxes are ticked and actions are underlined. */
 :root{color-scheme:light dark;
-  --bg:light-dark(#fff,#131416);--ink:light-dark(#15171c,#eceef2);--soft:light-dark(#5a606c,#a3a9b5);
-  --line:light-dark(#dfe2e8,#30333a);--fill:light-dark(#f1f2f5,#212327);
-  --blue:light-dark(#2340d6,#a9b8ff);--on-blue:light-dark(#fff,#10132a);
-  --red:light-dark(#c9201a,#ff8b7d);
-  --board:light-dark(#2340d6,#1a2a86);--cell:rgba(255,255,255,.11)}
+  --bg:light-dark(#fff,#171717);--ink:light-dark(#0a0a0a,#fafafa);--soft:light-dark(#525252,#a3a3a3);--mid:light-dark(#737373,#8a8a8a);
+  --line:light-dark(#e5e5e5,#333);--hover:light-dark(#f5f5f5,#262626);--fill:light-dark(#dedede,#575757);
+  --slot:light-dark(#f7f7f7,#303030);
+  --red:light-dark(#c1121f,#ff8a80)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,"PingFang TC","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif;
-  display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr);overflow:hidden}
-h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Hanken Grotesk","PingFang TC","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);overflow:hidden}
+h1,h2,h3,h4,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
+h1,h2,h3,h4{font-size:15px;font-weight:600;line-height:1.55}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
-:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 [hidden]{display:none!important}
 .num{font-variant-numeric:tabular-nums}
+.link,#edit button,#clash button,#toast button{text-decoration:underline;text-decoration-color:var(--mid);text-decoration-thickness:1px;text-underline-offset:4px}
+.link:hover,#edit button:hover,#clash button:hover{text-decoration-color:currentColor}
+.link{min-height:40px}
+.link:disabled{color:var(--soft);cursor:default;text-decoration:none}
+a.link{display:inline-grid;align-items:center;color:inherit}
 
-/* Narrow: two views behind tabs. Wide: both side by side. */
-#tabs{display:flex;background:var(--board);color:#fff;padding:0 8px}
-#tabs button{flex:1;min-height:48px;font-weight:600;opacity:.75;border-bottom:4px solid transparent}
-#tabs button[aria-pressed=true]{opacity:1;border-color:#fff}
-#tabs :focus-visible{outline-color:#fff;outline-offset:-5px}
-#find,#board{overflow-y:auto;grid-area:2/1}
+/* Narrow: two views, switched from the bottom edge. Wide: both side by side. */
+#tabs{grid-area:2/1;display:flex;padding:0 16px env(safe-area-inset-bottom);background:var(--bg);border-top:1px solid var(--line)}
+#tabs button{flex:1;min-height:54px;color:var(--soft);border-top:2px solid transparent;margin-top:-1px}
+#tabs button[aria-pressed=true]{color:var(--ink);font-weight:600;border-color:var(--ink)}
+#tabs :focus-visible{outline-offset:-6px}
+#find,#board{overflow-y:auto;grid-area:1/1;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 body[data-view=find] #board,body[data-view=board] #find{display:none}
 
-#find{padding:24px max(16px,3vw) 40px}
-h1{font-size:clamp(30px,4vw,40px);line-height:1.05;font-weight:800;letter-spacing:-.01em}
-#pull{padding:0}#src{color:var(--soft);font-size:14px;margin-top:8px}
-#filters{margin-top:20px;display:grid;gap:12px}
-#q{width:100%;height:54px;padding:0 16px;font-size:18px;border:2px solid var(--ink);border-radius:8px;background:var(--bg)}
-#q::placeholder{color:var(--soft);opacity:1}
-#classnote{font-size:14px;margin-top:8px}#classnote:empty{display:none}#ownchip{width:fit-content;margin-top:8px}
-.selects{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
-select{height:44px;width:100%;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--fill);text-overflow:ellipsis}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:22px;background:var(--fill);font-size:15px;cursor:pointer;user-select:none}
+#find{padding:28px max(20px,3.4vw) 48px}
+#top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 14px}
+#src{flex-basis:100%;order:1;color:var(--soft);font-size:13px}
+#top .link{min-height:0;font-size:13px}
+#filters{margin-top:12px;display:grid;gap:6px}
+/* What people come for is the largest thing on the page. */
+#q{width:100%;height:58px;padding:0;font-size:24px;border:0;border-bottom:1px solid var(--ink);border-radius:0;background:none;-webkit-appearance:none;appearance:none}
+#q::placeholder{color:light-dark(#737373,#a3a3a3);opacity:1}
+#q:focus-visible{outline:0;box-shadow:0 1px 0 var(--ink)}
+#q::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;width:22px;height:22px;cursor:pointer;background:linear-gradient(45deg,transparent 47%,var(--soft) 47% 53%,transparent 53%),linear-gradient(-45deg,transparent 47%,var(--soft) 47% 53%,transparent 53%)}
+.selects,.chips{display:flex;flex-wrap:wrap;gap:0 18px}
+.selects{margin-top:4px}
+select{--v:var(--mid);height:34px;width:auto;max-width:190px;field-sizing:content;padding:0 17px 0 0;border:0;border-radius:2px;text-overflow:ellipsis;color:var(--soft);cursor:pointer;-webkit-appearance:none;appearance:none;
+  background:linear-gradient(45deg,transparent 50%,var(--v) 50% 66%,transparent 66%) right 5px top 14px/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,var(--v) 50% 66%,transparent 66%) right 1px top 14px/5px 5px no-repeat}
+select:hover{color:var(--ink);--v:var(--ink)}
+option{background:var(--bg);color:var(--ink)}
+/* Only the filters that differ from the usual ones come forward. */
+.selects select:not(:has(option[value=""]:checked)):not(#level),#level:not(:has(option[value=ug]:checked)){--v:var(--ink);color:var(--ink);font-weight:600}
+.chip{position:relative;display:inline-flex;align-items:center;min-height:34px;color:var(--soft);cursor:pointer;user-select:none;-webkit-user-select:none;white-space:nowrap}
+.chip:hover,.chip:has(:checked){color:var(--ink)}
 .chip input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
-.chip:has(:checked){background:var(--blue);color:var(--on-blue);font-weight:600}
-.chip:has(:focus-visible){outline:3px solid var(--blue);outline-offset:2px}
-.chip:has(:disabled),.chip :disabled{opacity:.45;cursor:default}.chip :disabled{opacity:0}
-.link{color:var(--blue);font-weight:600;min-height:44px;padding:0 4px}
-.link:disabled{color:var(--soft);cursor:default}.sy{display:grid;place-items:center}
-a.link{display:inline-grid;align-items:center;text-decoration:none}
-.link:hover{text-decoration:underline}
+.chip::before{content:"";flex:none;width:14px;height:14px;margin-right:7px;border:1px solid var(--mid);border-radius:2px}
+.chip:has(:checked)::before{background:var(--ink);border-color:var(--ink)}
+.chip:has(:checked)::after{content:"";position:absolute;left:5px;top:50%;width:4px;height:8px;border:solid var(--bg);border-width:0 1.5px 1.5px 0;rotate:45deg;translate:0 -5px;pointer-events:none}
+.chip:has(:focus-visible){outline:2px solid var(--ink);outline-offset:3px;border-radius:2px}
+.chip:has(:disabled){opacity:.45;cursor:default}
+#classbar{display:flex;flex-wrap:wrap;align-items:center;gap:0 22px}#classbar:has(#classnote:empty){display:none}
+#classnote{flex:1 1 300px;color:var(--soft)}
+.sy{display:grid;place-items:center}
+#slotbar{display:flex;flex-wrap:wrap;align-items:center;gap:0 22px}
+#slotbar p{margin-right:auto;color:var(--soft)}#slotbar b{font-weight:600;color:var(--ink)}
+#head{display:flex;flex-wrap:wrap;align-items:center;gap:0 22px;margin-top:14px;padding:6px 0;background:var(--bg)}
+#head h2{margin-right:auto}
 
-#slotbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;background:var(--fill);border-radius:8px;padding:8px 14px}
-#slotbar p{flex:1 1 180px}
-#head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:20px;padding-bottom:8px;border-bottom:2px solid var(--ink)}
-#head h2{font-size:22px;font-weight:800;margin-right:auto}
-#head select{width:auto}
-
-#list li{display:grid;grid-template-columns:minmax(0,1fr) 104px 44px 44px;gap:4px 16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+#list li{display:grid;grid-template-columns:41px minmax(0,1fr) auto auto 44px;gap:0 20px;align-items:center;padding:13px 0}
+.week{display:block;width:41px;cursor:pointer}
+#mine .d{fill:var(--slot)}#mine .t{fill:light-dark(#c4c4c4,#6e6e6e)}
+.week .m{fill:var(--ink);stroke:var(--bg);stroke-width:1;paint-order:stroke}.week .bad{fill:var(--red)}
 #list .open{display:block;width:100%;text-align:start}
-#list b{font-size:18px;font-weight:600;line-height:1.35}
-#list .open:hover b{color:var(--blue);text-decoration:underline}
+#list b{font-size:17px;font-weight:500;line-height:1.45}
+#list .open:hover b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
 .meta{display:block;color:var(--soft);font-size:14px}
-.when{font-size:15px;font-weight:600}
-.warn{color:var(--red);font-size:14px;font-weight:600}
-.spare{color:var(--blue);font-size:14px;font-weight:600}
-.tag{display:inline-block;font-size:13px;padding:0 7px;border:1px solid var(--line);border-radius:4px;margin:4px 4px 0 0}
-.seat{font-size:14px;text-align:end}
-.seat strong{display:block;font-size:16px}
-.bar{display:block;height:5px;border-radius:3px;background:var(--line);margin-top:4px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--blue)}
-.full strong{color:var(--red)}.full .bar i{background:var(--red)}
-.add{width:44px;height:44px;border-radius:50%;border:2px solid var(--blue);color:var(--blue);display:grid;place-items:center}
-.add:hover,.add[aria-pressed=true]{background:var(--blue);color:var(--on-blue)}
-.add svg{width:18px;height:18px;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;fill:none}
-#more{width:100%;margin-top:8px}
+.when{font-size:14px}
+.warn{color:var(--red);font-size:14px}
+.spare{font-size:14px}
+.tag{color:var(--soft);font-size:14px;margin-right:14px}
+.seat{font-size:13px;color:var(--soft);text-align:end}
+.seat strong{display:block;font-size:15px;font-weight:500;color:var(--ink)}
+.full strong{color:var(--red)}
+#list .sy{color:var(--soft);text-decoration:none;font-size:14px;min-height:44px}#list .sy:hover{color:var(--ink);text-decoration:underline}
+.add{width:44px;height:44px;border-radius:4px;display:grid;place-items:center}
+.add:hover{background:var(--hover)}
+.add[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.add svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#more{margin-top:12px}
 #none{padding:40px 0}
 
-#board{background:var(--board);color:#fff;padding:20px max(12px,1.6vw) 92px}
-#board :focus-visible{outline-color:#fff}
-#board header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:12px}
-#board h2{font-size:26px;line-height:1.05;font-weight:800}
-#board .link{color:#fff;text-decoration:underline;text-underline-offset:3px}
-#sum{margin-right:auto}
-#grid{--row:32px;display:grid;gap:3px;user-select:none;-webkit-user-select:none}
-#grid .h{font-size:14px;font-weight:600;color:#fff;border-radius:4px;line-height:1.15;padding:4px 2px}
-#grid .h:hover{background:var(--cell)}
-#grid .p{display:flex;align-items:center;gap:6px;font-size:15px;padding:0 6px 0 2px}
-#grid .p span{font-weight:400;font-size:13px;opacity:.85}
-.c{background:var(--cell);border-radius:4px}
-.c:hover{background:rgba(255,255,255,.3)}
-.c[aria-pressed=true]{background:#fff}
-.k{z-index:1;border-radius:4px;color:#14161c;font-size:13px;line-height:1.25;font-weight:600;text-align:start;padding:4px 5px;overflow:hidden;overflow-wrap:anywhere;display:flex;align-items:flex-start}
-.k:hover{filter:brightness(1.06)}
-.k.clash{box-shadow:inset 0 0 0 3px #c9201a}
-#grid.free .k{opacity:.4;pointer-events:none}
-.ghost{z-index:2;pointer-events:none;border:2px dashed #fff;border-radius:4px;background:rgba(255,255,255,.22)}
-.ghost.clash{border-color:#ffb3aa;background:rgba(201,32,26,.6)}
-#show{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;font-weight:600}
-#show::after{content:"";width:40px;height:24px;border-radius:12px;border:2px solid #fff;background:radial-gradient(circle at 10px 50%,#fff 6px,transparent 6.5px)}
-#show[aria-checked=true]::after{background:radial-gradient(circle at 26px 50%,#1a2a86 6px,#fff 6.5px)}
-#edit{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-#edit button{min-height:44px;padding:0 14px;border:2px solid #fff;border-radius:8px;font-weight:600}
-#edit button:hover{background:var(--cell)}
-#edit [data-act=paste]{background:#fff;color:#1a2a86}#edit [data-act=paste]:hover{background:#dfe5ff}
-#freehint{margin-bottom:12px;font-size:14px;line-height:1.45}#freehint:empty{display:none}
-#hint{margin-top:12px;font-size:15px;max-width:60ch}
-#clash{margin-top:12px;background:#fff;color:#b51812;font-weight:600;border-radius:6px;padding:8px 12px}
-#clash button{color:#2340d6;font-weight:600;min-height:44px;text-decoration:underline;text-underline-offset:3px}
-#clash :focus-visible{outline-color:#2340d6}
-#plan section{margin-bottom:20px}#plan h3{font-size:20px;font-weight:800;margin-bottom:6px}#plan section p{font-size:14px;margin:-6px 0 8px}
-#plan summary{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;list-style:none}#plan summary::-webkit-details-marker{display:none}#plan summary h3{margin:0}
-#plan summary::after{content:"";width:10px;height:10px;margin:0 8px 0 auto;border:solid #fff;border-width:0 3px 3px 0;rotate:45deg;translate:0 -3px}#plan [open]>summary::after{rotate:225deg;translate:0 3px}
-#plan summary:hover h3{text-decoration:underline;text-underline-offset:3px}#plan summary+p{margin-top:6px}
-#plan #ranked li{display:flex;position:relative;scroll-margin:8px 0 84px}#ranked .open{flex:1;min-width:0}
-.grip{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:0 -8px 0 -10px;border-radius:8px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
-.grip:hover{background:var(--cell)}.grip:active{cursor:grabbing}#ranked li:only-child .grip{display:none}
-.grip svg{width:20px;height:20px;stroke:#fff;stroke-width:2.5;stroke-linecap:round;fill:none}
-#plan #ranked .lift{z-index:1;border-color:transparent;border-radius:8px;background:var(--board);box-shadow:0 0 0 2px #fff,0 8px 20px rgba(0,0,0,.35)}
-#plan #ranked i{width:32px;border-radius:6px;color:#14161c;font-style:normal;font-weight:800;font-size:18px;display:grid;place-items:center}
-.acts{display:flex;align-items:center;gap:4px 10px}
-.k em{font-style:normal;font-weight:800;background:#14161c;color:#fff;border-radius:4px;padding:0 4px;margin-inline-end:3px}
-.k.alt{justify-content:center;padding-inline:0;border-left:2px dashed #14161c;border-radius:0 4px 4px 0}
-.k.alt em{background:none;color:inherit;padding:0;margin:0}
-#plan li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,.25)}
-#plan{margin-top:16px}
-#plan i{width:14px;height:32px;border-radius:3px}
-#plan .open{text-align:start;font-weight:600}
-#plan .open:hover b{text-decoration:underline}
-#plan .open span{display:block;font-size:14px;font-weight:400;opacity:.9}
+#board{padding:28px max(20px,2vw) 92px}
+#board header{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}
+#sum{margin-right:auto;color:var(--soft)}
+#show{display:flex;align-items:center;gap:9px;min-height:40px}
+#show::after{content:"";width:32px;height:18px;border-radius:9px;border:1px solid var(--mid);background:radial-gradient(circle at 8px 50%,var(--mid) 5px,transparent 5.5px)}
+#show[aria-checked=true]::after{border-color:var(--ink);background:radial-gradient(circle at 22px 50%,var(--bg) 5px,transparent 5.5px) var(--ink)}
+#edit{display:flex;flex-wrap:wrap;gap:0 22px;margin-bottom:10px}
+#edit button{min-height:40px}#edit #wipe:hover{color:var(--red)}
+#freehint{margin-bottom:12px;color:var(--soft)}#freehint:empty{display:none}
 
-dialog{width:min(620px,calc(100vw - 24px));max-height:calc(100% - 32px);border:0;border-radius:12px;padding:0;background:var(--bg);color:var(--ink);overflow-y:auto}
-dialog::backdrop{background:rgba(10,12,24,.55)}
+/* Every slot is its own tile. A course covers its tiles and the gaps between them. */
+#grid{--row:31px;--gap:3px;display:grid;gap:var(--gap);isolation:isolate;background:var(--bg);user-select:none;-webkit-user-select:none}
+#grid .h{font-size:14px;color:var(--soft);line-height:1.15;padding:7px 2px}
+#grid .h:hover{color:var(--ink)}
+#grid .p{display:flex;align-items:center;gap:8px;color:var(--ink);padding:0 12px 0 0}
+#grid .p span{font-size:12px;color:var(--soft)}
+.c{border-radius:3px;background:var(--slot)}
+.c:hover{background:light-dark(#ececec,#3d3d3d)}
+.c[aria-pressed=true]{background:var(--ink)}
+.c:focus-visible{z-index:3;outline-offset:-2px}
+.k{z-index:1;border-radius:3px;background:var(--fill);font-size:13px;line-height:1.3;font-weight:500;text-align:start;padding:5px 8px;overflow:hidden;overflow-wrap:anywhere;display:flex;align-items:flex-start}
+.k span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:calc(var(--s)*2 - 1);overflow:hidden}
+.k:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.k.clash{padding-inline:5px;box-shadow:inset 0 0 0 1.5px var(--red)}
+/* With the courses set aside, the chosen times lie on top and invert what is below, so the names stay readable. */
+#grid.free .k{opacity:.4;pointer-events:none}#grid.free .c[aria-pressed=true]{z-index:2;background:#fff;mix-blend-mode:difference}
+.k em{font-style:normal;font-weight:600;margin-inline-end:5px}
+/* Hatched means tentative: a backup for the course beside it. */
+.k.alt{justify-content:center;padding-inline:0;background:linear-gradient(-45deg,var(--fill) 25%,var(--slot) 25% 50%,var(--fill) 50% 75%,var(--slot) 75%) 0 0/10px 10px}
+.k.alt em{margin:0;padding:0 4px;background:var(--slot);border-radius:2px}
+.ghost{z-index:2;pointer-events:none;border:1px dashed var(--ink);border-radius:3px;background:color-mix(in srgb,var(--slot) 65%,transparent)}
+.ghost.clash{border-color:var(--red);background:light-dark(rgba(193,18,31,.08),rgba(255,138,128,.14))}
+
+#hint{margin-top:16px;max-width:60ch;color:var(--soft)}
+#clash{margin-top:14px;color:var(--red)}
+#clash button{color:var(--ink);min-height:40px}
+#plan{margin-top:28px}
+#plan section{margin-bottom:24px}#plan section p{color:var(--soft);margin-bottom:6px}
+#plan summary{display:flex;align-items:center;gap:14px;min-height:40px;cursor:pointer;list-style:none;color:var(--soft)}#plan summary::-webkit-details-marker{display:none}#plan summary h3{color:var(--ink)}
+#plan summary::after{content:"";width:7px;height:7px;margin:0 4px 0 auto;border:solid;border-width:0 1.5px 1.5px 0;rotate:45deg;translate:0 -2px}#plan [open]>summary::after{rotate:225deg;translate:0 2px}
+#plan summary:hover{color:var(--ink)}
+#plan li{display:flex;gap:14px;align-items:center;padding:7px 0}
+#plan li>.open,#plan li>span{flex:1;text-align:start}
+#plan b{font-weight:500}#plan .open:hover b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+#plan .open span{display:block;font-size:14px;color:var(--soft)}
+#plan #ranked li{position:relative;scroll-margin:8px 0 84px}
+#ranked i{flex:none;width:28px;height:28px;border-radius:4px;background:var(--fill);font-style:normal;font-weight:600;display:grid;place-items:center}
+.grip{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:0 -10px 0 -13px;color:var(--soft);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.grip:hover{color:var(--ink)}.grip:active{cursor:grabbing}#ranked li:only-child .grip{display:none}
+.grip svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;fill:none}
+#plan #ranked .lift{z-index:1;background:var(--bg);box-shadow:0 0 0 1px var(--ink)}
+.acts{flex:none;display:flex;align-items:center;gap:0 18px}
+.acts .link{font-size:14px}.acts [data-act=toggle]{color:var(--soft)}.acts [data-act=toggle]:hover{color:var(--red)}
+
+dialog{width:min(580px,calc(100vw - 24px));max-height:calc(100% - 32px);border:1px solid var(--ink);border-radius:4px;padding:0;background:var(--bg);color:var(--ink);overflow-y:auto}
+dialog::backdrop{background:light-dark(rgba(255,255,255,.82),rgba(23,23,23,.82))}
 #site{width:calc(100vw - 24px);height:calc(100% - 24px);max-width:none;max-height:none;overflow:hidden}
 #site[open]{display:flex;flex-direction:column}
-#site header{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;padding:8px 20px}
-#site h3{font-size:18px;line-height:1.3;font-weight:800;margin:0}#site p{color:var(--soft);font-size:15px;margin-right:auto}
+#site header{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px;padding:6px 20px}
+#site p{color:var(--soft);font-size:14px;margin-right:auto}
 #site iframe{flex:1;width:100%;border:0;border-top:1px solid var(--line);background:#fff}
-#info,#paste>div{padding:24px}
-#paste h3{font-size:22px;line-height:1.2;font-weight:800;margin-bottom:8px}#paste h4{font-size:17px;font-weight:700;margin:0 0 2px}
-#paste p,#paste ul{font-size:15px;line-height:1.5}#paste section p{color:var(--soft)}
-#paste ul{margin:4px 0;padding-left:20px;list-style:disc}
-#paste section{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}#paste section .line{margin:12px 0 4px}
-#paste textarea{display:block;width:100%;margin:10px 0 6px;padding:12px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink);font:16px/1.5 ui-monospace,monospace;resize:vertical}
-#paste #pfound{min-height:1.5em;margin-bottom:8px;color:var(--ink);font-weight:600}
-#info h3{font-size:28px;line-height:1.15;font-weight:800;margin-bottom:4px}
-#info dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px;margin:18px 0}
+#info,#paste>div{padding:28px 32px 20px}
+#info h3,#ptitle{font-size:24px;line-height:1.3;font-weight:500;margin-bottom:6px}
+#paste ul{margin:6px 0;padding-left:18px;list-style:disc}#paste b{font-weight:600}
+#paste section{margin-top:24px}#paste section p{color:var(--soft)}#paste section .line{margin:12px 0 6px}
+#paste textarea{display:block;width:100%;margin:10px 0 6px;padding:10px 12px;border:1px solid var(--mid);border-radius:4px;background:none;color:var(--ink);font:15px/1.6 ui-monospace,monospace;resize:vertical}
+#paste textarea:focus-visible{outline:1px solid var(--ink);outline-offset:0;border-color:var(--ink)}
+#paste #pfound{min-height:1.55em;margin-bottom:8px;color:var(--ink)}
+#info dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 28px;margin:22px 0}
 #info dt{color:var(--soft)}
-#info .foot{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
-.solid{background:var(--blue);color:var(--on-blue);font-weight:600;min-height:44px;padding:0 18px;border-radius:8px}.solid:disabled{opacity:.45;cursor:default}
-.line{border:2px solid var(--blue);color:var(--blue);font-weight:600;min-height:44px;padding:0 16px;border-radius:8px}.line:hover{background:var(--fill)}
-#toast{position:fixed;left:50%;bottom:20px;translate:-50% 0;z-index:9;display:flex;gap:16px;align-items:center;background:#15171c;color:#fff;border:1px solid #4a4e58;border-radius:8px;padding:4px 16px;min-height:48px;max-width:calc(100vw - 24px)}
-#toast button{font-weight:600;text-decoration:underline;min-height:44px;flex:none}
+#info .foot{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+.solid,.line{min-height:44px;padding:0 20px;border-radius:4px;border:1px solid var(--ink)}
+.solid{background:var(--ink);color:var(--bg)}.solid:hover{opacity:.82}.solid:disabled{opacity:.35;cursor:default}
+.line:hover{background:var(--hover)}
+#toast{position:fixed;left:50%;bottom:20px;translate:-50% 0;z-index:9;display:flex;gap:18px;align-items:center;background:var(--ink);color:var(--bg);border-radius:4px;padding:2px 18px;min-height:46px;max-width:calc(100vw - 24px)}
+#toast button{min-height:44px;flex:none}
 
-@media(max-width:480px){#plan .acts{grid-column:2/-1}#plan ul li{grid-template-columns:auto minmax(0,1fr);gap:4px 12px}#dept{grid-column:1/-1;order:-1}#list li{grid-template-columns:minmax(0,1fr) 44px}#list .add{grid-area:1/2}#list .sy{grid-area:2/2}#list .seat{grid-area:2/1;display:flex;align-items:center;gap:10px;text-align:start}#list .seat strong{font-size:14px}#list .bar{flex:1;margin:0}
-  #grid{--row:40px}#board header{gap:4px 10px}#board h2{font-size:23px}#grid .p span{display:none}#info{padding:18px}#board .k{font-size:13px;padding:3px}}
-@media(min-width:1040px){body{grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(460px,42%,680px)}#tabs{display:none}
-  body[data-view] #find,body[data-view] #board{display:block;grid-area:auto}.narrow{display:none}}
-@media(prefers-reduced-motion:no-preference){.chip,.c,.add{transition:background-color .12s}.sorting li:not(.lift){transition:transform .15s}}
+@media(max-width:1039px){#toast{bottom:calc(68px + env(safe-area-inset-bottom))}}
+/* Fingers need more room than a mouse. */
+@media(max-width:1039px),(pointer:coarse){.link,#show,#edit button,#clash button,.chip,#top .link{min-height:44px}select{height:44px;background-position:right 5px top 19px,right 1px top 19px}}
+/* On a phone the filters slide sideways, so that courses are on the first screen. */
+@media(max-width:560px){
+  #find{padding:12px 20px 28px}#board{padding:12px 20px 80px}
+  #filters{margin-top:8px;gap:2px}#q{font-size:21px;height:52px}
+  .selects,.chips{flex-wrap:nowrap;overflow-x:auto;margin-inline:-20px;padding-inline:20px;scrollbar-width:none}.selects::-webkit-scrollbar,.chips::-webkit-scrollbar{display:none}
+  .selects select{flex:none;max-width:168px}#dept{order:-1}.chip{flex:none}#head{margin-top:8px}
+  #list li{grid-template-columns:41px minmax(0,1fr) 44px;gap:0 16px}#list .week{grid-row:1/3;align-self:start;margin-top:5px}#list .add{grid-area:1/3}#list .sy{grid-area:2/3}
+  #list .seat{grid-area:2/2;display:flex;align-items:center;gap:12px;font-size:14px}#list .seat strong{font-size:14px}
+  #sum{order:1;flex-basis:100%}#show{margin-left:auto}
+  #grid{--row:38px;--gap:2px}#grid .p span{display:none}#board .k{font-size:12px;padding:3px}#board .k span{-webkit-line-clamp:calc(var(--s)*2)}#board .k.alt{padding-inline:0}#board .k.alt em{padding:0 3px;font-size:11px}#info,#paste>div{padding:20px 20px 12px}}
+@media(min-width:1040px){body{grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(470px,42%,700px)}#tabs{display:none}
+  body[data-view] #find,body[data-view] #board{display:block;grid-area:auto}.narrow{display:none}
+  #board{border-left:1px solid var(--line)}#head{position:sticky;top:-28px;z-index:2}}
+@media(prefers-reduced-motion:no-preference){.sorting li:not(.lift){transition:transform .15s}.k.new{animation:land .25s ease-out}@keyframes land{from{opacity:0}}}
 </style>
 </head>
 <body data-view="find">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="mine"></g></defs></svg>
 
 <nav id="tabs" aria-label="檢視">
   <button type="button" data-view="find">找課</button>
@@ -172,9 +204,11 @@ dialog::backdrop{background:rgba(10,12,24,.55)}
 </nav>
 
 <main id="find">
-  <h1>臺科大課程查詢</h1>
-  <p id="src"></p>
-  <button type="button" class="link" id="pull" data-act="pull" hidden>更新資料</button>
+  <header id="top">
+    <h1>臺科大課程查詢</h1>
+    <p id="src"></p>
+    <button type="button" class="link" id="pull" data-act="pull" hidden>更新資料</button>
+  </header>
 
   <form id="filters" role="search">
     <input id="q" type="search" autocomplete="off" spellcheck="false" aria-label="搜尋課程" placeholder="課名、老師、課號或備註">
@@ -185,8 +219,8 @@ dialog::backdrop{background:rgba(10,12,24,.55)}
       <select id="dim" aria-label="通識向度"><option value="">向度不限</option><option value="*">所有通識向度</option></select>
       <select id="req" aria-label="必選修"><option value="">必修與選修</option><option value="必">必修</option><option value="選">選修</option></select>
     </div>
-    <p id="classnote" role="status"></p>
-    <label class="chip" id="ownchip" title="不列出國文、英文等其他單位開的課" hidden><input type="checkbox" id="own">只看本系開的課</label>
+    <div id="classbar"><p id="classnote" role="status"></p>
+    <label class="chip" id="ownchip" title="不列出國文、英文等其他單位開的課" hidden><input type="checkbox" id="own">只看本系開的課</label></div>
     <div class="chips" id="chips">
       <label class="chip"><input type="checkbox" id="seats">還有名額</label>
       <label class="chip"><input type="checkbox" id="fit">不與課表衝堂</label>
@@ -270,7 +304,6 @@ const TIMES = {0:'07:10-08:00',1:'08:10-09:00',2:'09:10-10:00',3:'10:20-11:10',4
 const PERIODS = ['0','1','2','3','4','5','6','7','8','9','10','A','B','C','D'];
 const DAYS = 'MTWRFSU', DAYNAME = '一二三四五六日';
 const DIMS = {A:'人文素養',B:'當代文明',C:'美感與人生探索',D:'社會與歷史文化',E:'群己與制度發展',F:'自然與生命科學'};
-const COLORS = ['#ffd43b','#7ce0b8','#ff9d85','#8fd0ff','#d3b5ff','#ffa8d2','#cbe86b','#ffbd66','#7fe3e6','#e6d3b3','#b9c4ff','#f4f4f4'];
 const PLUS = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg>';
 const TICK = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5l4 4 8-9"/></svg>';
 const PAGE = 50, KEY = 'ntust-course-query';
@@ -380,8 +413,8 @@ function query(level = S.level) {
 /* ---- results ---- */
 function seat(c) {
   if (c.cap == null) return `<div class="seat num"><strong>${c.enrolled} 人</strong>不限人數</div>`;
-  const full = c.left <= 0, pct = c.cap ? Math.min(100, c.enrolled / c.cap * 100) : 100;
-  return `<div class="seat num ${full ? 'full' : ''}"><strong>${full ? '已滿' : `剩 ${c.left}`}</strong>${c.enrolled} / ${c.cap}<span class="bar"><i style="width:${pct}%"></i></span></div>`;
+  const full = c.left <= 0;
+  return `<div class="seat num ${full ? 'full' : ''}"><strong>${full ? '已滿' : `剩 ${c.left}`}</strong>${c.enrolled} / ${c.cap}</div>`;
 }
 const addBtn = c => { const on = inPlan(c.code);
   return `<button type="button" class="add" data-act="toggle" data-code="${esc(c.code)}" aria-pressed="${on}" aria-label="${on ? '從課表移除' : '加入課表'} ${esc(c.name)}">${on ? TICK : PLUS}</button>`; };
@@ -404,10 +437,11 @@ function conflict(c, tag) {
   return bad.length ? `<${tag} class="warn">與${bad.map(esc).join('、')}衝堂</${tag}>` : '';
 }
 function row(c) {
-  return `<li data-code="${esc(c.code)}"><div><button type="button" class="open" data-act="info" data-code="${esc(c.code)}"><b>${esc(c.name)}</b>
+  const clash = free ? '' : conflict(c, 'div');
+  return `<li data-code="${esc(c.code)}">${week(c, clash.includes('"warn"'))}<div><button type="button" class="open" data-act="info" data-code="${esc(c.code)}"><b>${esc(c.name)}</b>
     <span class="meta">${esc(c.code)}　${esc(c.teacher || '教師未定')}　${esc(deptName(c.dept))}</span></button>
     <span class="when num">${esc(c.when)}</span> <span class="meta" style="display:inline">　${c.credit} 學分　${esc(c.req)}修${c.dim ? `　${esc(c.dim)} 向度` : ''}</span>
-    ${free ? '' : conflict(c, 'div')}
+    ${clash}
     ${c.closed || c.tags.length || rankOf(c.code) ? `<div>${rankOf(c.code) ? `<span class="tag">志願 ${rankOf(c.code)}</span>` : ''}${c.closed ? '<span class="tag">不開放自選</span>' : ''}${c.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
     </div>${seat(c)}${sheetBtn(c, '大綱', 'sy')}${addBtn(c)}</li>`;
 }
@@ -432,7 +466,7 @@ function more() { const from = shown; shown += PAGE; $('list').insertAdjacentHTM
 function filter() { shown = PAGE; drawList(); $('find').scrollTop = Math.min($('find').scrollTop, $('filters').offsetTop); save(); }
 
 /* ---- timetable ---- */
-let days = [], pers = [];
+let days = [], pers = [], fresh = new Set(); // fresh: courses that were just added, which land with a small movement
 const area = (r, extra = '') => `grid-column:${days.indexOf(r.d) + 2};grid-row:${pers.indexOf(r.a) + 2}/span ${r.b - r.a + 1};${extra}`;
 
 /* Weekends and period 0 get a line only when a course in view, a planned course or a chosen period needs it. */
@@ -445,10 +479,21 @@ function drawGrid() {
   $('grid').style.gridTemplate = `auto repeat(${pers.length},var(--row))/auto repeat(${days.length},minmax(0,1fr))`;
   $('grid').innerHTML = days.map(d => `<button type="button" class="h" data-day="${d}" style="grid-column:${days.indexOf(d) + 2};grid-row:1" aria-label="選取星期${DAYNAME[d]}整天">${DAYNAME[d]}</button>`).join('')
     + pers.map((p, i) => `<button type="button" class="h p num" data-per="${p}" style="grid-column:1;grid-row:${i + 2}" aria-label="選取每天第 ${PERIODS[p]} 節">${PERIODS[p]}<span style="margin-left:auto">${TIMES[PERIODS[p]].slice(0, 5)}</span></button>`).join('')
-    + pers.flatMap(p => days.map(d => `<button type="button" class="c" data-slot="${DAYS[d]}${PERIODS[p]}" aria-pressed="false" style="${area({d, a: p, b: p})}" aria-label="星期${DAYNAME[d]}第 ${PERIODS[p]} 節"></button>`)).join('');
+    + pers.flatMap(p => days.map(d => `<button type="button" class="c ${d === days[0] ? 'first' : ''} ${p === 5 || p > 10 ? 'off' : ''}" data-slot="${DAYS[d]}${PERIODS[p]}" aria-pressed="false" style="${area({d, a: p, b: p})}" aria-label="星期${DAYNAME[d]}第 ${PERIODS[p]} 節"></button>`)).join('');
   paintSlots();
 }
 
+/* The small map in each result: a column for each day, the timetable in grey, and the course itself on top. The grey part
+   is drawn once and shared. */
+const DAY = 7, PER = 4, tall = () => pers.length * PER - 1;
+const block = (r, cls) => `<rect class="${cls}" x="${days.indexOf(r.d) * DAY}" y="${pers.indexOf(r.a) * PER}" width="${DAY - 1}" height="${(r.b - r.a + 1) * PER - 1}" rx="1.5"/>`;
+function drawWeek(blocks) {
+  $('mine').innerHTML = days.map((_, i) => `<rect class="d" x="${i * DAY}" y="0" width="${DAY - 1}" height="${tall()}" rx="1.5"/>`).join('') + (free ? '' : blocks.map(b => block(b, 't')).join(''));
+}
+function week(c, bad) {
+  const on = inPlan(c.code), taken = bad ? clashes(c).flatMap(x => x.slots) : [], hit = r => taken.some(s => { const [d, p] = pos(s); return d === r.d && p >= r.a && p <= r.b; });
+  return `<svg class="week" viewBox="0 0 ${days.length * DAY - 1} ${tall()}" data-act="info" data-code="${esc(c.code)}" aria-hidden="true"><title>這門課在一週裡的時段，灰色是課表裡已有的課</title><use href="#mine"/>${c.runs.filter(r => days.includes(r.d) && pers.includes(r.a)).map(r => block(r, `m ${!on && hit(r) ? 'bad' : ''}`)).join('')}</svg>`;
+}
 function drawBoard() {
   drawGrid();
   const list = planned(), blocks = list.flatMap(x => x.c.runs.map(r => ({...r, ...x})));
@@ -471,15 +516,16 @@ function drawBoard() {
       for (const b of group) {
         const alt = soft && b.lane > 0, no = rankOf(b.code);
         const w = !soft ? 100 / n : alt ? strip : 100 - strip * (n - 1), left = !soft ? w * b.lane : alt ? 100 - strip * (n - b.lane) : 0;
-        html.push(`<button type="button" class="k ${b.clash ? 'clash' : ''} ${alt ? 'alt' : ''}" data-act="info" data-code="${esc(b.code)}" title="${no ? `志願 ${no}　` : ''}${esc(b.c.name)}　${esc(b.c.teacher)}"
-        ${alt ? `aria-label="志願 ${no} ${esc(b.c.name)}"` : ''} style="${area(b, `background:${COLORS[b.k % COLORS.length]};width:${w}%;margin-left:${left}%`)}"><span>${no ? `<em>${no}</em>` : ''}${alt ? '' : esc(b.c.name)}</span></button>`);
+        html.push(`<button type="button" class="k ${fresh.has(b.code) ? 'new' : ''} ${b.clash ? 'clash' : ''} ${alt ? 'alt' : ''}" data-act="info" data-code="${esc(b.code)}" title="${no ? `志願 ${no}　` : ''}${esc(b.c.name)}　${esc(b.c.teacher)}"
+        ${alt ? `aria-label="志願 ${no} ${esc(b.c.name)}"` : ''} style="${area(b, `--s:${b.b - b.a + 1};width:${left + w < 99.9 ? `calc(${w}% - var(--gap))` : `${w}%`};margin-left:${left}%`)}"><span>${no ? `<em>${no}</em>` : ''}${alt ? '' : esc(b.c.name)}</span></button>`);
       }
       group = [];
     };
     for (const b of blocks.filter(b => b.d === d).sort((x, y) => x.a - y.a)) { if (b.a > end) flush(); group.push(b); end = Math.max(end, b.b); }
     flush();
   }
-  $('grid').insertAdjacentHTML('beforeend', html.join(''));
+  $('grid').insertAdjacentHTML('beforeend', html.join('')); fresh.clear();
+  drawWeek(blocks);
   if (!list.length) free = false;
   $('show').hidden = !list.length; $('show').setAttribute('aria-checked', !free); $('grid').classList.toggle('free', free);
   document.querySelectorAll('#grid .k').forEach(e => e.inert = free);
@@ -495,14 +541,13 @@ function drawBoard() {
   const line = (code, mark, acts) => { const c = BY.get(code), over = backup.get(code);
     return `<li>${mark}${c ? `<button type="button" class="open" data-act="info" data-code="${esc(code)}"><b>${esc(c.name)}</b><span class="num">${esc(code)}　${esc(c.when)}　${c.credit} 學分${over ? `　${rankOf(over.code) ? `志願 ${rankOf(over.code)} 的備選` : `已有${esc(over.name)}`}` : ''}</span></button>` : `<span>${esc(code)} 不在這份課程資料中</span>`}
       <div class="acts">${acts}<button type="button" class="link" data-act="toggle" data-code="${esc(code)}" aria-label="移除 ${esc(c ? c.name : code)}">移除</button></div></li>`; };
-  const paintOf = code => `background:${COLORS[S.plan.find(p => p[0] === code)[1] % COLORS.length]}`;
   const grip = (code, i) => `<button type="button" class="grip" data-act="grip" data-code="${esc(code)}" title="拖曳調整順序，或按 ↑ ↓ 鍵" aria-label="志願 ${i + 1} ${esc(BY.get(code)?.name || code)}，按上下鍵調整順序"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>`;
   $('wishes').hidden = !S.wish.length;
-  $('ranked').innerHTML = S.wish.map((code, i) => line(code, `${grip(code, i)}<i style="${paintOf(code)}">${i + 1}</i>`, '')).join('');
+  $('ranked').innerHTML = S.wish.map((code, i) => line(code, `${grip(code, i)}<i>${i + 1}</i>`, '')).join('');
   const settled = S.plan.map(p => p[0]).filter(code => !rankOf(code)), must = settled.filter(code => S.must.includes(code)), rest = settled.filter(code => !S.must.includes(code));
   $('required').hidden = !must.length; $('mustn').textContent = `${must.length} 門`; $('others').hidden = !rest.length; $('others').firstChild.hidden = !must.length;
-  $('must').innerHTML = must.map(code => line(code, `<i style="${paintOf(code)}"></i>`, '')).join('');
-  $('fixed').innerHTML = rest.map(code => line(code, `<i style="${paintOf(code)}"></i>`,
+  $('must').innerHTML = must.map(code => line(code, '', '')).join('');
+  $('fixed').innerHTML = rest.map(code => line(code, '',
     `<button type="button" class="link" data-act="wish" data-code="${esc(code)}">排入志願</button>`)).join('');
 }
 const paintSlots = () => document.querySelectorAll('.c').forEach(e => e.setAttribute('aria-pressed', S.slots.includes(e.dataset.slot)));
@@ -526,6 +571,7 @@ function refresh() {
   if (box && act) document.querySelector(`#${box} [data-act="${act}"][data-code="${CSS.escape(code || '')}"]`)?.focus({preventScroll: true});
 }
 function setPlan(plan, msg, wish = S.wish, more = {}) {
+  fresh = new Set(plan.map(p => p[0]).filter(c => !inPlan(c)));
   const old = {plan: S.plan, wish: S.wish, must: S.must, list: S.list, seen: S.seen};
   Object.assign(S, more, {plan}); S.wish = wish.filter(inPlan); S.must = S.must.filter(c => inPlan(c) && !rankOf(c)); refresh();
   if (msg) toast(msg, () => { Object.assign(S, old); refresh(); });
