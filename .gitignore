@@ -4,4 +4,5 @@
 # Generated: go build, course-query -download
 /course-query
 /course-query.exe
+/course-query.xpi
 /courses.js

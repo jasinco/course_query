@@ -47,6 +47,7 @@ select{height:44px;width:100%;padding:0 10px;border:1px solid var(--line);border
 .chip input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
 .chip:has(:checked){background:var(--blue);color:var(--on-blue);font-weight:600}
 .chip:has(:focus-visible){outline:3px solid var(--blue);outline-offset:2px}
+.chip:has(:disabled),.chip :disabled{opacity:.45;cursor:default}.chip :disabled{opacity:0}
 .link{color:var(--blue);font-weight:600;min-height:44px;padding:0 4px}
 .link:disabled{color:var(--soft);cursor:default}.sy{display:grid;place-items:center}
 a.link{display:inline-grid;align-items:center;text-decoration:none}
@@ -95,8 +96,13 @@ a.link{display:inline-grid;align-items:center;text-decoration:none}
 .k{z-index:1;border-radius:4px;color:#14161c;font-size:13px;line-height:1.25;font-weight:600;text-align:start;padding:4px 5px;overflow:hidden;overflow-wrap:anywhere;display:flex;align-items:flex-start}
 .k:hover{filter:brightness(1.06)}
 .k.clash{box-shadow:inset 0 0 0 3px #c9201a}
+#grid.free .k{opacity:.4;pointer-events:none}
 .ghost{z-index:2;pointer-events:none;border:2px dashed #fff;border-radius:4px;background:rgba(255,255,255,.22)}
 .ghost.clash{border-color:#ffb3aa;background:rgba(201,32,26,.6)}
+#mode{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:12px;font-size:14px;line-height:1.45}
+#free{min-height:44px;padding:0 16px;border:2px solid #fff;border-radius:22px;color:#fff;font-size:15px;font-weight:600}
+#free:hover{background:var(--cell)}#free[aria-pressed=true]{background:#fff;color:#1a2a86}
+#mode p{flex:1 1 220px}
 #hint{margin-top:12px;font-size:15px;max-width:60ch}
 #clash{margin-top:12px;background:#fff;color:#b51812;font-weight:600;border-radius:6px;padding:8px 12px}
 #clash button{color:#2340d6;font-weight:600;min-height:44px;text-decoration:underline;text-underline-offset:3px}
@@ -129,12 +135,19 @@ dialog::backdrop{background:rgba(10,12,24,.55)}
 #site header{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;padding:8px 20px}
 #site h3{font-size:18px;line-height:1.3;font-weight:800;margin:0}#site p{color:var(--soft);font-size:15px;margin-right:auto}
 #site iframe{flex:1;width:100%;border:0;border-top:1px solid var(--line);background:#fff}
-#info{padding:24px}
+#info,#paste>div{padding:24px}
+#paste h3{font-size:22px;line-height:1.2;font-weight:800;margin-bottom:8px}#paste h4{font-size:17px;font-weight:700;margin:0 0 2px}
+#paste p,#paste ul{font-size:15px;line-height:1.5}#paste section p{color:var(--soft)}
+#paste ul{margin:4px 0;padding-left:20px;list-style:disc}
+#paste section{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}#paste section .line{margin:12px 0 4px}
+#paste textarea{display:block;width:100%;margin:10px 0 6px;padding:12px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink);font:16px/1.5 ui-monospace,monospace;resize:vertical}
+#paste #pfound{min-height:1.5em;margin-bottom:8px;color:var(--ink);font-weight:600}
 #info h3{font-size:28px;line-height:1.15;font-weight:800;margin-bottom:4px}
 #info dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px;margin:18px 0}
 #info dt{color:var(--soft)}
 #info .foot{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
-.solid{background:var(--blue);color:var(--on-blue);font-weight:600;min-height:44px;padding:0 18px;border-radius:8px}
+.solid{background:var(--blue);color:var(--on-blue);font-weight:600;min-height:44px;padding:0 18px;border-radius:8px}.solid:disabled{opacity:.45;cursor:default}
+.line{border:2px solid var(--blue);color:var(--blue);font-weight:600;min-height:44px;padding:0 16px;border-radius:8px}.line:hover{background:var(--fill)}
 #toast{position:fixed;left:50%;bottom:20px;translate:-50% 0;z-index:9;display:flex;gap:16px;align-items:center;background:#15171c;color:#fff;border:1px solid #4a4e58;border-radius:8px;padding:4px 16px;min-height:48px;max-width:calc(100vw - 24px)}
 #toast button{font-weight:600;text-decoration:underline;min-height:44px;flex:none}
 
@@ -197,14 +210,14 @@ dialog::backdrop{background:rgba(10,12,24,.55)}
     <button type="button" class="link" id="copy" data-act="copy">複製清單</button>
     <button type="button" class="link" id="wipe" data-act="wipe">清空</button>
   </header>
+  <div id="mode" hidden><button type="button" id="free" data-act="free" aria-pressed="false">忽略已選的課</button><p id="freehint" role="status"></p></div>
   <div id="grid"></div>
   <button type="button" class="link narrow" id="see" data-act="see" hidden></button>
   <div id="clash" hidden><p id="clashtext" role="status"></p><button type="button" data-act="rank">互為備選，排入志願序</button></div>
   <p id="hint">按課程旁的＋加入課表。點選或拖曳空格，就只列出那些時段的課；按星期或節次可一次選整排。怕沒抽中，就把備選的課也加進來，再排志願序。</p>
   <div id="import">
-    <button type="button" data-act="pick">匯入選課清單</button>
-    <p>在學校選課系統的「選課清單」或志願登記頁按 Ctrl+S 存檔，再選那個 .html 檔，也可以直接拖進來。檔案只在你的瀏覽器裡讀取。</p>
-    <input type="file" id="pick" accept=".html,.htm" hidden>
+    <button type="button" data-act="paste">匯入選課清單</button>
+    <p>帶入你在學校選課系統的課表或志願序。資料只在你的瀏覽器裡讀取。</p>
   </div>
   <div id="plan">
     <section id="wishes" hidden><h3>登記志願</h3><p>上面的優先。時間重疊或同一門課的志願互為備選，不算衝堂。</p><ol id="ranked"></ol></section>
@@ -217,6 +230,22 @@ dialog::backdrop{background:rgba(10,12,24,.55)}
   <header><h3 id="sname"></h3><p>課號已填好，按「查詢」，再按表格最右邊的「⋯」（看不到就往右捲）</p>
     <a class="link" id="sout" target="_blank" rel="noopener">在新分頁開啟</a><button type="button" class="link" data-act="shut">關閉</button></header>
 </dialog>
+<dialog id="paste" aria-labelledby="ptitle"><div>
+  <h3 id="ptitle">匯入選課清單</h3>
+  <p>從學校選課系統的這兩頁帶入資料，一次一頁，先匯入選課清單：</p>
+  <ul><li><b>選課清單</b>：把你的所有課程加入課表</li><li><b>初選登記選課</b>：加入登記的志願，並照學校的順序排好</li></ul>
+  <p>只會加入課程，不會移除課表裡原有的課。</p>
+  <section><h4 id="pone">貼上</h4>
+    <p id="pwhat">在上面其中一頁按 Firefox 外掛的複製按鈕，貼到這裡，再按「匯入」。也可以自己輸入課號，一行一個。</p>
+    <textarea id="ptext" rows="6" spellcheck="false" autocomplete="off" aria-labelledby="pone" aria-describedby="pwhat"></textarea>
+    <p id="pfound" role="status"></p>
+    <button type="button" class="solid" id="ptake" data-act="put">匯入</button></section>
+  <section><h4>選擇檔案</h4>
+    <p>沒有外掛的話，在上面其中一頁按 Ctrl+S 存檔，再選那個 .html 檔，或把它拖進來。選好就會直接匯入，檔案不會傳到網路上。</p>
+    <button type="button" class="line" data-act="pick">選擇 .html 檔</button>
+    <input type="file" id="pick" accept=".html,.htm" hidden></section>
+  <button type="button" class="link" data-act="nopaste">關閉</button>
+</div></dialog>
 <div id="toast" role="status" hidden><span id="tmsg"></span><button type="button" data-act="undo" id="undo">復原</button></div>
 
 <script src="courses.js"></script>
@@ -279,6 +308,8 @@ const S = {...structuredClone(FILTERS), plan:[], wish:[], view:'find'};
 const adopt = o => { for (const k in S) if (o && typeof o[k] === typeof S[k] && Array.isArray(o[k]) === Array.isArray(S[k])) S[k] = o[k]; };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 let shown = PAGE, hits = [], undo = null, timer = 0;
+/* While on, the planned courses fade, any period can be chosen, and results ignore clashes. Not kept after a reload. */
+let free = false;
 
 const planned = () => S.plan.map(([code, k]) => ({c: BY.get(code), code, k})).filter(x => x.c);
 const inPlan = code => S.plan.some(p => p[0] === code);
@@ -316,7 +347,7 @@ function rank(c, terms) {
 }
 function query(level = S.level) {
   const terms = norm(S.q).split(' ').filter(Boolean), out = [];
-  const slots = new Set(S.slots), mine = new Set(S.fit ? planned().flatMap(x => x.c.slots) : []);
+  const slots = new Set(S.slots), mine = new Set(S.fit && !free ? planned().flatMap(x => x.c.slots) : []);
   for (const c of ALL) {
     if (level && c.level !== level) continue;
     if (S.dept && c.dept !== S.dept) continue;
@@ -326,7 +357,7 @@ function query(level = S.level) {
     if (S.seats && c.left <= 0) continue;
     if (S.open && c.closed) continue;
     if (S.tags.some(t => !c.tags.includes(t))) continue;
-    if (S.fit && !inPlan(c.code) && c.slots.some(s => mine.has(s)) && !joins(c)) continue;
+    if (S.fit && !free && !inPlan(c.code) && c.slots.some(s => mine.has(s)) && !joins(c)) continue;
     if (slots.size && !(c.slots.length && (S.within ? c.slots.every(s => slots.has(s)) : c.slots.some(s => slots.has(s))))) continue;
     const r = rank(c, terms);
     if (r >= 0) out.push([r, c]);
@@ -365,7 +396,7 @@ function row(c) {
   return `<li data-code="${esc(c.code)}"><div><button type="button" class="open" data-act="info" data-code="${esc(c.code)}"><b>${esc(c.name)}</b>
     <span class="meta">${esc(c.code)}　${esc(c.teacher || '教師未定')}　${esc(deptName(c.dept))}</span></button>
     <span class="when num">${esc(c.when)}</span> <span class="meta" style="display:inline">　${c.credit} 學分　${esc(c.req)}修${c.dim ? `　${esc(c.dim)} 向度` : ''}</span>
-    ${conflict(c, 'div')}
+    ${free ? '' : conflict(c, 'div')}
     ${c.closed || c.tags.length || rankOf(c.code) ? `<div>${rankOf(c.code) ? `<span class="tag">志願 ${rankOf(c.code)}</span>` : ''}${c.closed ? '<span class="tag">不開放自選</span>' : ''}${c.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
     </div>${seat(c)}${sheetBtn(c, '大綱', 'sy')}${addBtn(c)}</li>`;
 }
@@ -436,6 +467,11 @@ function drawBoard() {
     flush();
   }
   $('grid').insertAdjacentHTML('beforeend', html.join(''));
+  if (!list.length) free = false;
+  $('mode').hidden = !list.length; $('free').setAttribute('aria-pressed', free); $('grid').classList.toggle('free', free);
+  document.querySelectorAll('#grid .k').forEach(e => e.inert = free);
+  $('fit').disabled = free;
+  $('freehint').textContent = free ? '點選或拖曳任何時段，有課的也可以。搜尋結果不管衝堂。' : '';
 
   const {taken, backup} = outcome(), credits = taken.reduce((n, c) => n + c.credit, 0), pairs = [];
   list.forEach((x, i) => list.slice(i + 1).forEach(y => { if (rankOf(x.code) && rankOf(y.code)) return; const s = x.c.slots.filter(t => y.c.slots.includes(t)); const tell = c => x.c.name === y.c.name ? `${c.name} ${c.code}` : c.name; if (s.length) pairs.push(`${tell(x.c)} 與 ${tell(y.c)}（${runs(s).map(say).join('、')}）`); }));
@@ -461,7 +497,7 @@ const flip = list => setSlots(list, !list.every(s => S.slots.includes(s)));
 function ghost(c) {
   document.querySelectorAll('.ghost').forEach(e => e.remove());
   if (!c || inPlan(c.code)) return;
-  const bad = clashes(c).length && !joins(c) ? 'clash' : '';
+  const bad = !free && clashes(c).length && !joins(c) ? 'clash' : '';
   $('grid').insertAdjacentHTML('beforeend', c.runs.map(r => `<div class="ghost ${bad}" style="${area(r)}"></div>`).join(''));
 }
 
@@ -492,25 +528,57 @@ function toggle(code) {
   if (joins(c)) return setPlan(extend(S.plan, [code]), `已加入 ${name}，排為志願 ${S.wish.length + 1}`, [...S.wish, code]);
   setPlan(extend(S.plan, [code]), bad.length ? `已加入，但與${bad.map(b => b.name).join('、')}衝堂` : `已加入 ${name}`);
 }
-/* The 選課清單 page saved from the school's course selection system. It holds the student's name, so only
-   course codes and the semester are taken from it, and nothing is sent anywhere. */
+/* Course codes from the school's course selection system, from a saved page or from plugins/firefox. A saved page
+   holds the student's name, so only course codes and the semester are taken from it, and nothing is sent anywhere. */
 const CODE = /^[0-9A-Z]{2}[0-9G][0-9A-Z]{4}[0-9]{2}$/;
+/* Every page links to both 選課清單 and 選課清單(1152), so the number belongs only to the page behind that link.
+   A page names itself in its language switch. 初選 is for the same coming semester. */
+function semesterOf(doc) {
+  const number = a => /[(（](\d{3}[12H])[)）]/.exec(a?.textContent)?.[1];
+  const links = [...doc.querySelectorAll('a[href*="/ChooseList/"]')];
+  const self = decodeURIComponent(/returnUrl=([^&]+)/.exec(doc.querySelector('a[href*="returnUrl="]')?.getAttribute('href'))?.[1] || '');
+  return number(self.startsWith('/First/') ? links.find(number) : links.find(a => self && a.getAttribute('href').endsWith(self)));
+}
 async function importList(file) {
   if (!file) return;
+  const fail = msg => { if ($('paste').open) $('pfound').textContent = msg; else toast(msg); };
   let doc;
-  try { doc = new DOMParser().parseFromString(await file.text(), 'text/html'); } catch { return toast('讀不到這個檔案'); }
-  const codesIn = cells => [...new Set(cells.map(e => e.textContent.trim()).filter(t => CODE.test(t)))];
+  try { doc = new DOMParser().parseFromString(await file.text(), 'text/html'); } catch { return fail('讀不到這個檔案'); }
+  const codesIn = cells => cells.map(e => e.textContent.trim()).filter(t => CODE.test(t));
   /* A table with a 志願序 column is the school's own ranking, so only that table counts on such a page. */
   const order = codesIn([...doc.querySelectorAll('table')].map(t => [...t.rows].flatMap(r => [...r.cells])).filter(cells => cells.some(c => c.textContent.trim() === '志願序')).flat());
   const codes = order.length ? order : codesIn([...doc.querySelectorAll('td')]);
-  if (!codes.length) return toast('這個檔案裡沒有課號。請選「選課清單」頁存下的 .html 檔');
-  const term = /選課清單\s*[(（](\d{3}[12H])[)）]/.exec(doc.body.textContent)?.[1];
+  if (!codes.length) return fail('這個檔案裡沒有課號。請選「選課清單」頁存下的 .html 檔');
+  $('paste').close(); view('board');
+  take(codes, order.length > 0, semesterOf(doc));
+}
+/* The plugin's text is a heading, with the semester if it is known, then one code per line. Other text can hold
+   anything, such as a student number that looks like a code, so only courses in the data are taken from it. */
+const HEAD = /^\s*臺科大(選課清單|志願序)(?: (\d{3}[12H]))?\s*\n/;
+function codesFrom(text) {
+  const head = HEAD.exec(text), words = text.toUpperCase().split(/[^0-9A-Z]+/);
+  return {codes: [...new Set(words.filter(w => CODE.test(w) && (head || BY.has(w))))], ranked: head?.[1] === '志願序', term: head?.[2]};
+}
+function paste(text = '') {
+  $('ptext').value = text; count();
+  if (!$('paste').open) $('paste').showModal();
+  $($('ptake').disabled ? 'ptext' : 'ptake').focus();
+}
+function count() {
+  const text = $('ptext').value, {codes, ranked, term} = codesFrom(text);
+  $('pfound').textContent = codes.length ? `讀到 ${codes.length} ${ranked ? '個志願' : '門課'}${term ? `，${term} 學期` : ''}` : text.trim() ? '沒有讀到課號' : '';
+  $('ptake').disabled = !codes.length;
+}
+function put() { const {codes, ranked, term} = codesFrom($('ptext').value); $('paste').close(); view('board'); take(codes, ranked, term); }
+/* Adds the codes to the timetable. If they are ranked, their order goes ahead of any other choices. */
+function take(list, ranked, term) {
   if (term && DATA.semester && term !== DATA.semester) return toast(`沒有匯入：這份清單是 ${term} 學期，目前的課程資料是 ${DATA.semester} 學期`);
-  const fresh = codes.filter(c => !inPlan(c)), had = codes.length - fresh.length, lost = fresh.filter(c => !BY.has(c)).length;
-  if (order.length) return setPlan(extend(S.plan, fresh), `已依學校的順序匯入 ${order.length} 個志願${lost ? `。有 ${lost} 門不在課程資料中` : ''}`, [...order, ...S.wish.filter(w => !order.includes(w))]);
+  const codes = [...new Set(list)], fresh = codes.filter(c => !inPlan(c)), had = codes.length - fresh.length, lost = fresh.filter(c => !BY.has(c)).length;
+  const notes = `${lost ? `。有 ${lost} 門不在課程資料中` : ''}${term ? '' : `。清單沒有標示學期，請確認是 ${DATA.semester} 學期`}`;
+  if (ranked) return setPlan(extend(S.plan, fresh), `已依學校的順序匯入 ${codes.length} 個志願${notes}`, [...codes, ...S.wish.filter(w => !codes.includes(w))]);
   const alts = unranked(codes);
   if (!fresh.length && !alts.length) return toast(`清單裡的 ${had} 門課都已在課表中`);
-  setPlan(extend(S.plan, fresh), `已匯入 ${fresh.length} 門課${had ? `，另外 ${had} 門原本就在課表中` : ''}${lost ? `。有 ${lost} 門不在課程資料中` : ''}${alts.length ? `。時間重疊的 ${alts.length} 門已排入志願序，請確認先後` : ''}`, [...S.wish, ...alts]);
+  setPlan(extend(S.plan, fresh), `已匯入 ${fresh.length} 門課${had ? `，另外 ${had} 門原本就在課表中` : ''}${notes}${alts.length ? `。時間重疊的 ${alts.length} 門已排入志願序，請確認先後` : ''}`, [...S.wish, ...alts]);
 }
 function wish(code) {
   if (rankOf(code)) return setPlan(S.plan, '已移出志願序，仍在課表中', S.wish.filter(w => w !== code));
@@ -564,7 +632,7 @@ function fill() {
 function reset(keep = {}) { Object.assign(S, structuredClone(FILTERS), {sort: S.sort}, keep); fill(); drawBoard(); filter(); }
 
 const ACTS = {
-  more, copy, pick: () => $('pick').click(), pull: () => pull(), wider: () => { S.level = S.level === 'ug' ? 'gr' : 'ug'; fill(); drawBoard(); filter(); }, see: () => view('find'), close: () => $('dlg').close(),
+  more, copy, paste, put, nopaste: () => $('paste').close(), free: () => { free = !free; drawBoard(); filter(); }, pick: () => $('pick').click(), pull: () => pull(), wider: () => { S.level = S.level === 'ug' ? 'gr' : 'ug'; fill(); drawBoard(); filter(); }, see: () => view('find'), close: () => $('dlg').close(),
   toggle: c => toggle(c), info: c => info(BY.get(c)),
   same: c => { $('dlg').close(); view('find'); reset({q: BY.get(c).name, level: ''}); $('find').scrollTop = 0; },
   slots: () => { S.slots = []; paintSlots(); filter(); }, reset: () => reset(),
@@ -580,7 +648,10 @@ $('tabs').addEventListener('click', e => { const b = e.target.closest('button');
 $('site').addEventListener('close', () => $('site').querySelector('iframe')?.remove());
 $('pick').addEventListener('change', async e => { await importList(e.target.files[0]); e.target.value = ''; });
 addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
-addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); view('board'); importList(e.dataTransfer.files[0]); } });
+addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); importList(e.dataTransfer.files[0]); } });
+$('ptext').addEventListener('input', count);
+/* Pasting the plugin's text anywhere else opens the box with it, even from the search box. */
+addEventListener('paste', e => { const text = e.clipboardData.getData('text'); if (e.target !== $('ptext') && HEAD.test(text)) { e.preventDefault(); paste(text); } });
 $('filters').addEventListener('submit', e => e.preventDefault());
 $('find').addEventListener('input', e => {
   const t = e.target;
