@@ -6,6 +6,8 @@
 
 *An unofficial course search and timetable planner for NTUST (Taiwan Tech). It runs on your own computer: download it from [Releases](https://github.com/jasinco/course_query/releases), or install Go and run `go run .`*
 
+![左邊是課程搜尋與篩選，右邊是每週課表和登記志願的順序](assets/overview.png)
+
 ## 開始使用
 
 ### 下載執行檔
@@ -39,6 +41,12 @@ go run .
 - **匯入選課清單**：把學校選課系統裡的課表或志願序帶進來。可以貼上 [Firefox 外掛](#firefox-外掛)複製的內容，或在「選課清單」、「初選登記選課」頁面按 Ctrl+S 存檔，再選擇那個檔案。
 - **給 AI 代理和程式使用**：程式執行時提供本機 API，可以查課程、讀取和修改課表，說明見 [API.md](API.md)。
 - **課程大綱**：按「大綱」會開啟學校的課程查詢頁面並填好課號，按「查詢」後再點「⋯」。
+
+| 忽略已選的課，找同時段的其他課 | 匯入選課清單 |
+|---|---|
+| ![已選的課變淡，選取了週二第 2 到 4 節，左邊列出那些時段的課](assets/ignore.png) | ![匯入視窗，可以貼上課號或選擇存下來的網頁](assets/import.png) |
+
+圖中的課表是範例。
 
 課表存在你的電腦裡（`~/.config/course-query/plan-1152.json`，每學期一個檔案），不會上傳。直接點兩下 `index.html` 使用時，則只存在瀏覽器裡。
 

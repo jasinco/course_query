@@ -55,7 +55,7 @@ jobs:
             name=course-query_${version}_${os/darwin/macos}_$arch
             mkdir "build/$name"
             GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version" -o "build/$name/course-query$exe" .
-            cp README.md API.md LICENSE "build/$name/"
+            cp -r README.md API.md LICENSE assets "build/$name/"
             if [ "$os" = linux ]; then
               tar -C build -czf "dist/$name.tar.gz" "$name"
             else
