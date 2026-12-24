@@ -24,6 +24,16 @@ A downloaded release starts with `./course-query -open=false` instead.
 
 `GET /api` returns this file.
 
+**In a terminal, the same program is also a command-line client,** which takes care of URL encoding, `rev` and conflicts:
+
+```sh
+course-query search 線性代數 -fit -seats
+course-query plan add CS1006302
+course-query plan -json
+```
+
+Use `./course-query` for a downloaded release and `go run .` in the project folder. `-json` prints the answers described here, one line for each request. Errors go to stderr, with exit code 1 for a refusal or a failure and 2 for a wrong command. `go run` turns both into 1. `course-query help` lists everything.
+
 | Request | Purpose |
 |---|---|
 | `GET /api/status` | Semester, age of the data, version of the timetable |

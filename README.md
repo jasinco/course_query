@@ -42,7 +42,7 @@ go run .
 - **志願序**：時間重疊的課可以「互為備選」，拖曳 ☰ 排出先後順序，學分只計算一門。每個志願有自己的淡色，課表和清單裡的顏色相同。
 - **匯入選課清單**：把學校選課系統裡的課表或志願序帶進來。可以貼上 [Firefox 外掛](#firefox-外掛)複製的內容，或在「選課清單」、「初選登記選課」頁面按 Ctrl+S 存檔，再選擇那個檔案。兩頁都匯入後，只在「選課清單」裡的課會收在「必修課」裡，不用排志願。
 - **看過去的成績**：課程的詳細資料會顯示 [myNTUST](https://myntust.com) 上的平均 GPA 和成績分布，並註明是哪個學期、哪位老師。需要自己的 API Token，見[過去成績](#過去成績)。
-- **給 AI 代理和程式使用**：程式執行時提供本機 API，可以查課程、讀取和修改課表，說明見 [API.md](API.md)。
+- **給 AI 代理和程式使用**：程式執行時提供本機 API，可以查課程、讀取和修改課表，說明見 [API.md](API.md)。也可以直接用[命令列](#命令列)。
 - **課程大綱**：按「大綱」會開啟學校的課程查詢頁面並填好課號，按「查詢」後再點「⋯」。
 
 | 關掉「顯示課表」，找同時段的其他課 | 匯入選課清單 |
@@ -66,6 +66,26 @@ go run .
 | `go run . -port 9000` | 換一個連接埠 |
 | `go run . -open=false` | 不自動開啟瀏覽器 |
 | `go run . -download` | 產生 `courses.js`，之後可以直接點兩下原始碼裡的 `index.html` 使用 |
+
+## 命令列
+
+程式執行時，可以在另一個終端機視窗查課和修改課表。頁面開著的話，幾秒內就會看到變動。
+
+| 指令 | 用途 |
+|---|---|
+| `./course-query search 線性代數 -fit -seats` | 找還有名額、不與課表衝堂的課 |
+| `./course-query search -dim F -slots F6,F7 -within` | 找週五第 6、7 節的 F 向度通識 |
+| `./course-query show CS1006302` | 一門課的詳細資料 |
+| `./course-query plan` | 課表、學分、衝堂和備選 |
+| `./course-query plan add CS1006302` | 加入課表，移除用 `remove` |
+| `./course-query plan rank CS1006302 -at 1` | 排成第 1 志願，取消用 `unrank` |
+| `./course-query class CS 1` | 學校排給資訊工程系一年級的課 |
+| `./course-query grades CS1006302` | 過去成績 |
+| `./course-query help` | 所有指令和篩選條件 |
+
+從原始碼執行時，把 `./course-query` 換成 `go run .`。加上 `-json` 會輸出 JSON，方便程式讀取。
+
+在這個資料夾裡使用 Claude Code 時，它會透過 `.claude/skills/course-planner` 學會這些指令，可以直接請它幫忙找課。
 
 ## 過去成績
 

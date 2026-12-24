@@ -3,8 +3,9 @@
 //	course-query                    open the page; it downloads once a day, or when asked to
 //	course-query -semester 1151     a particular semester
 //	course-query -download          write courses.js here, for opening index.html without a server
+//	course-query search 線性代數     commands that use the planner while it runs; see course-query help
 //
-// Other programs can search the courses and read or change the timetable while it runs; see API.md.
+// Other programs can do the same over HTTP; see API.md.
 package main
 
 import (
@@ -37,6 +38,7 @@ func main() {
 	open := flag.Bool("open", true, "open the page in the browser")
 	download := flag.Bool("download", false, "write courses.js to the current folder and stop")
 	about := flag.Bool("version", false, "print the version and stop")
+	flag.Usage = func() { fmt.Fprint(flag.CommandLine.Output(), help) }
 	flag.Parse()
 	log.SetFlags(0)
 	if *about {
@@ -44,7 +46,14 @@ func main() {
 		return
 	}
 	if flag.NArg() > 0 {
-		log.Fatalf("unexpected argument %q; see -help", flag.Arg(0))
+		// The running planner already has its semester, so only the port matters here.
+		flag.Visit(func(f *flag.Flag) {
+			if f.Name != "port" {
+				log.Printf("-%s does not go with a command; see course-query help", f.Name)
+				os.Exit(2)
+			}
+		})
+		os.Exit(runCommand(*port, flag.Args(), os.Stdin, os.Stdout, os.Stderr))
 	}
 	s, err := newStore(*semester)
 	if err == nil && *download {

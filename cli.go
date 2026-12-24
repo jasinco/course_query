@@ -1,0 +1,754 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"maps"
+	"net"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+)
+
+const help = `Course-query is a course search and timetable planner for NTUST.
+
+  course-query [options]            open the page
+  course-query COMMAND [...]        use the planner that is already running
+
+Options:
+  -semester 1151    a particular semester; the latest one if left out
+  -port 9000        port of the local page (8765)
+  -open=false       do not open the browser
+  -download         write courses.js to the current folder and stop
+  -version          print the version and stop
+
+Commands:
+  status                       semester, age of the numbers, version of the timetable
+  search [WORDS] [filters]     find courses by name, code, teacher or notes
+  show CODE...                 everything about a course
+  plan                         the timetable, its credits, clashes and backups
+  plan add CODE...             add courses
+  plan remove CODE...          remove courses
+  plan rank CODE [-at N]       make a course ranked choice N; the last one if left out
+  plan unrank CODE...          keep a course, but not as a ranked choice
+  plan set < plan.json         replace the timetable, as PUT /api/plan does
+  class CS 1                   what the school lists for a department and year
+  grades [CODE...]             past grades from myNTUST; without a code, the saved ones
+  refresh                      download new numbers from the school
+  catalog                      every course, as JSON
+  help                         this text
+
+Filters for search:
+  -dept CS   -level ug|gr   -dim A..F|any   -req 必|選   -credit 3   -tag PBL
+  -slots W3,W4   -within    only courses in these periods, or in no others
+  -seats   -open   -fit     with places left; open to students; no clash with the timetable
+  -sort left|hot|time|credit   -limit 20   -offset 0
+
+Every command takes -json, which prints the API's answer as API.md describes it, and -port.
+It exits with 0 when done, 1 when refused or failed, and 2 when used wrongly.
+`
+
+// usageError is a mistake in the command itself, not in what it asked for.
+type usageError string
+
+func (e usageError) Error() string { return string(e) }
+
+// apiError is an answer other than 200.
+type apiError struct {
+	status  int
+	message string
+	body    []byte
+}
+
+func (e *apiError) Error() string { return e.message }
+
+// command is one use of the program as a client of the planner that is running. It keeps no data and applies no
+// limits itself, so that there is only one place that does.
+type command struct {
+	port        int
+	json        bool
+	in          io.Reader
+	out, errOut io.Writer
+}
+
+// runCommand runs the command in args and returns the exit code.
+func runCommand(port int, args []string, in io.Reader, out, errOut io.Writer) int {
+	c := &command{port: port, in: in, out: out, errOut: errOut}
+	err := c.run(args[0], args[1:])
+	var usage usageError
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, flag.ErrHelp):
+		fmt.Fprint(out, help)
+		return 0
+	case errors.As(err, &usage):
+		c.note("%v; see course-query help", err)
+		return 2
+	}
+	c.note("%v", err)
+	return 1
+}
+
+func (c *command) run(name string, args []string) error {
+	switch name {
+	case "search":
+		return c.search(args)
+	case "plan":
+		return c.plan(args)
+	case "help":
+		return flag.ErrHelp
+	}
+	words, err := c.parse(args, nil)
+	if err != nil {
+		return err
+	}
+	most := 0
+	switch name {
+	case "show", "grades":
+		most = len(words)
+	case "class":
+		most = 2
+	}
+	if len(words) > most {
+		return usageError(fmt.Sprintf("%s does not take %q", name, words[most]))
+	}
+	switch name {
+	case "status":
+		return c.status("GET", "status")
+	case "refresh":
+		if !c.json {
+			c.note("Asking the school. This takes about 30 seconds...")
+		}
+		return c.status("POST", "refresh")
+	case "catalog":
+		c.json = true
+		_, err := c.get("GET", "catalog", nil)
+		return err
+	case "show":
+		return c.show(words)
+	case "class":
+		return c.class(words)
+	case "grades":
+		return c.grades(words)
+	}
+	return usageError(fmt.Sprintf("unknown command %q", name))
+}
+
+// parse reads options before, between and after the words, and returns the words.
+func (c *command) parse(args []string, define func(*flag.FlagSet)) ([]string, error) {
+	f := flag.NewFlagSet("", flag.ContinueOnError)
+	f.SetOutput(io.Discard)
+	f.IntVar(&c.port, "port", c.port, "")
+	f.BoolVar(&c.json, "json", c.json, "")
+	if define != nil {
+		define(f)
+	}
+	words := []string{}
+	for {
+		if err := f.Parse(args); errors.Is(err, flag.ErrHelp) {
+			return nil, err
+		} else if err != nil {
+			return nil, usageError(err.Error())
+		}
+		if f.NArg() == 0 {
+			return words, nil
+		}
+		words, args = append(words, f.Arg(0)), f.Args()[1:]
+	}
+}
+
+// The planner limits its own requests to other sites, and can wait for those.
+var planner = &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{}}
+
+func (c *command) call(method, path string, body []byte) ([]byte, error) {
+	request, err := http.NewRequest(method, fmt.Sprintf("http://127.0.0.1:%d/api/%s", c.port, path), bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	reply, err := planner.Do(request)
+	var dial *net.OpError
+	if errors.As(err, &dial) && dial.Op == "dial" {
+		return nil, fmt.Errorf("the planner is not running on port %d; start it with: course-query -open=false", c.port)
+	} else if err != nil {
+		return nil, err
+	}
+	defer reply.Body.Close()
+	answer, err := io.ReadAll(reply.Body)
+	if err != nil {
+		return nil, err
+	}
+	if !json.Valid(answer) {
+		return nil, fmt.Errorf("port %d answers, but not like the planner", c.port)
+	}
+	if reply.StatusCode == http.StatusOK {
+		return answer, nil
+	}
+	var why struct{ Error string }
+	_ = json.Unmarshal(answer, &why)
+	if why.Error == "" {
+		why.Error = "the planner answered " + reply.Status
+	}
+	return nil, &apiError{reply.StatusCode, why.Error, answer}
+}
+
+// get sends a request. With -json it prints the answer as it is and reports true; otherwise it reads it into v.
+func (c *command) get(method, path string, v any) (bool, error) {
+	answer, err := c.call(method, path, nil)
+	if err != nil {
+		return false, err
+	}
+	return c.read(answer, v)
+}
+
+func (c *command) read(answer []byte, v any) (bool, error) {
+	if c.json {
+		_, err := fmt.Fprintf(c.out, "%s\n", answer)
+		return true, err
+	}
+	return false, json.Unmarshal(answer, v)
+}
+
+func (c *command) status(method, path string) error {
+	var s status
+	if done, err := c.get(method, path, &s); done || err != nil {
+		return err
+	}
+	c.say("Semester %s: %s, numbers as of %s", s.Semester, count(s.Courses, "course"), shortTime(s.AsOf))
+	c.say("Timetable: version %d, in %s", s.PlanRev, s.Files["plan"])
+	switch {
+	case s.Refreshing:
+		c.say("Downloading new numbers now")
+	case s.NextRefresh != nil:
+		c.say("New numbers can be downloaded after %s", s.NextRefresh.Local().Format("15:04"))
+	}
+	return nil
+}
+
+func (c *command) search(args []string) error {
+	values := url.Values{}
+	// The planner checks the values, so that a mistake gets the same answer here as from the API.
+	words, err := c.parse(args, func(f *flag.FlagSet) {
+		for _, name := range []string{"level", "dept", "dim", "req", "credit", "tag", "slots", "sort", "limit", "offset"} {
+			f.Func(name, "", func(v string) error { values.Add(name, v); return nil })
+		}
+		for _, name := range []string{"within", "seats", "open", "fit"} {
+			f.BoolFunc(name, "", func(v string) error { values.Add(name, v); return nil })
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if len(words) > 0 {
+		values.Set("q", strings.Join(words, " "))
+	}
+	var found struct {
+		AsOf          string
+		Total, Offset int
+		Courses       []courseView
+	}
+	if done, err := c.get("GET", "courses?"+values.Encode(), &found); done || err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, o := range found.Courses {
+		rows = append(rows, courseRow(o.Course, o.marks()))
+	}
+	c.table(rows)
+	shown := ""
+	if len(rows) < found.Total {
+		shown = fmt.Sprintf(", showing %d from number %d", len(rows), found.Offset+1)
+	}
+	c.say("%d found%s. Numbers as of %s", found.Total, shown, shortTime(found.AsOf))
+	return nil
+}
+
+func (c *command) show(codes []string) error {
+	if len(codes) == 0 {
+		return usageError("show needs a course code")
+	}
+	for i, code := range codes {
+		var o courseView
+		if done, err := c.get("GET", coursePath("courses/", code), &o); err != nil {
+			return err
+		} else if done {
+			continue
+		}
+		if i > 0 {
+			c.say("")
+		}
+		c.say("%s  %s", o.Code, o.Name)
+		limit := func(n *float64) string {
+			if n == nil {
+				return "none"
+			}
+			return number(*n)
+		}
+		for _, line := range [][2]string{
+			{"teacher", o.Teacher}, {"time", when(o.Slots)}, {"room", strings.Join(o.Room, ", ")},
+			{"credits", strings.Join(strings.Fields(number(o.Credit)+" "+terms[o.Req]+" "+terms[o.Term]), ", ")}, {"dimension", o.Dim},
+			{"seats", fmt.Sprintf("%s; %s registered, limit %s (first round %s)", seats(o.Course), number(o.Enrolled), limit(o.Cap), limit(o.Cap0))},
+			{"labels", strings.Join(o.Tags, ", ")}, {"notes", strings.Join(o.Note, " / ")}, {"status", o.marks()},
+		} {
+			if line[1] != "" {
+				c.say("  %-10s%s", line[0], line[1])
+			}
+		}
+	}
+	return nil
+}
+
+func (c *command) class(words []string) error {
+	if len(words) != 2 {
+		return usageError("class needs a department and a year, such as CS 1")
+	}
+	if !c.json {
+		c.note("Asking the school, unless today's list is saved. This can take 10 seconds...")
+	}
+	var list Class
+	if done, err := c.get("POST", coursePath("classes/", words[0])+"/"+url.PathEscape(words[1]), &list); done || err != nil {
+		return err
+	}
+	var all Catalog
+	if _, err := c.get("GET", "catalog", &all); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, code := range list.Courses {
+		if o := all.find(code); o != nil {
+			rows = append(rows, courseRow(o, ""))
+		} else {
+			rows = append(rows, []string{code, "", "", "", "not in this semester's data"})
+		}
+	}
+	c.table(rows)
+	if len(list.Others) > 0 {
+		c.say("Listed by name only: %s", strings.Join(list.Others, "、"))
+	}
+	c.say("%s for %s, year %s. List from %s", count(len(rows), "course"), list.Dept, list.Year, shortTime(list.AsOf))
+	return nil
+}
+
+func (c *command) grades(codes []string) error {
+	if len(codes) == 0 {
+		var saved struct {
+			Token  bool
+			Grades map[string]*Grades
+		}
+		if done, err := c.get("GET", "grades", &saved); done || err != nil {
+			return err
+		}
+		codes = slices.Sorted(maps.Keys(saved.Grades))
+		for _, code := range codes {
+			c.showGrades(code, saved.Grades[code])
+		}
+		if len(codes) == 0 {
+			c.say("No grades are saved yet")
+		}
+		if !saved.Token {
+			c.say("There is no myNTUST token. Add one in the page, in the details of a course")
+		}
+		return nil
+	}
+	for _, code := range codes {
+		var answer struct {
+			Code   string
+			Grades *Grades
+		}
+		if done, err := c.get("POST", coursePath("grades/", code), &answer); err != nil {
+			return err
+		} else if !done {
+			c.showGrades(answer.Code, answer.Grades)
+		}
+	}
+	return nil
+}
+
+func (c *command) showGrades(code string, g *Grades) {
+	if g == nil {
+		c.say("%s  myNTUST has no grades for it", code)
+		return
+	}
+	who := g.Teacher
+	if !g.SameTeacher {
+		who += " (not this semester's teacher)"
+	}
+	spread := []string{}
+	for _, score := range []string{"A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D", "E", "X"} {
+		if n := g.Distribution[score]; n > 0 {
+			spread = append(spread, fmt.Sprintf("%s %d", score, n))
+		}
+	}
+	c.say("%s  GPA %.2f, %s, semester %s, %s", code, g.GPA, count(g.Students, "student"), g.Semester, who)
+	c.say("  %s", strings.Join(spread, ", "))
+}
+
+func (c *command) plan(args []string) error {
+	at := 0
+	words, err := c.parse(args, func(f *flag.FlagSet) { f.IntVar(&at, "at", 0, "") })
+	if err != nil {
+		return err
+	}
+	action, codes := "", []string{}
+	if len(words) > 0 {
+		action = words[0]
+		for _, code := range words[1:] {
+			codes = append(codes, strings.ToUpper(code))
+		}
+	}
+	switch {
+	case !slices.Contains([]string{"", "add", "remove", "rank", "unrank", "set"}, action):
+		return usageError(fmt.Sprintf("unknown command \"plan %s\"", action))
+	case at != 0 && action != "rank":
+		return usageError("-at goes with plan rank")
+	case action == "rank" && len(codes) != 1:
+		return usageError("plan rank needs one course code")
+	case action == "set" && len(codes) > 0:
+		return usageError("plan set reads the timetable from its input")
+	case action != "" && action != "set" && len(codes) == 0:
+		return usageError("plan " + action + " needs a course code")
+	}
+	switch action {
+	case "add":
+		return c.add(codes)
+	case "remove":
+		return c.change(func(p *Plan, _ *table) error {
+			for _, code := range codes {
+				if !slices.Contains(p.Courses, code) {
+					return fmt.Errorf("%s is not in the timetable", code)
+				}
+				p.Courses, p.Wishes = without(p.Courses, code), without(p.Wishes, code)
+			}
+			return nil
+		})
+	case "rank":
+		return c.change(func(p *Plan, _ *table) error { return rank(p, codes[0], at) })
+	case "unrank":
+		return c.change(func(p *Plan, _ *table) error {
+			for _, code := range codes {
+				if !slices.Contains(p.Wishes, code) {
+					return fmt.Errorf("%s is not a ranked choice", code)
+				}
+				p.Wishes = without(p.Wishes, code)
+			}
+			return nil
+		})
+	case "set":
+		body, err := io.ReadAll(c.in)
+		if err != nil {
+			return err
+		}
+		answer, err := c.call("PUT", "plan", body)
+		if err != nil {
+			return err
+		}
+		return c.showPlan(answer)
+	}
+	answer, err := c.call("GET", "plan", nil)
+	if err != nil {
+		return err
+	}
+	return c.showPlan(answer)
+}
+
+func without(codes []string, code string) []string {
+	return slices.DeleteFunc(slices.Clone(codes), func(o string) bool { return o == code })
+}
+
+func rank(p *Plan, code string, at int) error {
+	switch {
+	case !slices.Contains(p.Courses, code):
+		return fmt.Errorf("%s is not in the timetable; add it first", code)
+	case slices.Contains(p.Required, code):
+		return fmt.Errorf("%s is a required class that the school has already given, so it cannot be ranked", code)
+	}
+	p.Wishes = without(p.Wishes, code)
+	last := len(p.Wishes) + 1
+	if at == 0 {
+		at = last
+	}
+	if at < 1 || at > last {
+		return fmt.Errorf("-at must be from 1 to %d", last)
+	}
+	p.Wishes = slices.Insert(p.Wishes, at-1, code)
+	return nil
+}
+
+// add follows the page: a course that could only be a backup joins the ranking.
+func (c *command) add(codes []string) error {
+	courses := []*Course{}
+	for _, code := range codes {
+		// The API would save an unknown code, which here is most likely a typing mistake.
+		answer, err := c.call("GET", coursePath("courses/", code), nil)
+		if err != nil {
+			return err
+		}
+		var o courseView
+		if err := json.Unmarshal(answer, &o); err != nil {
+			return err
+		}
+		courses = append(courses, o.Course)
+	}
+	ranked, had := map[string]int{}, map[string]bool{}
+	err := c.change(func(p *Plan, t *table) error {
+		clear(ranked)
+		clear(had)
+		for _, o := range courses {
+			if slices.Contains(p.Courses, o.Code) {
+				had[o.Code] = true
+				continue
+			}
+			if t.canBackUp(o) {
+				p.Wishes = append(p.Wishes, o.Code)
+				t.rank[o.Code] = len(p.Wishes)
+				ranked[o.Code] = len(p.Wishes)
+			}
+			p.Courses = append(p.Courses, o.Code)
+			t.courses = append(t.courses, o)
+		}
+		return nil
+	})
+	if err == nil {
+		for _, o := range courses {
+			if n := ranked[o.Code]; n > 0 {
+				c.note("%s is now 志願 %d, as a backup for another choice", o.Code, n)
+			} else if had[o.Code] {
+				c.note("%s was already in the timetable", o.Code)
+			}
+		}
+	}
+	return err
+}
+
+// change applies edit to the current timetable. If someone else changes it at the same moment, edit is applied again
+// to their version.
+func (c *command) change(edit func(*Plan, *table) error) error {
+	answer, err := c.call("GET", "plan", nil)
+	if err != nil {
+		return err
+	}
+	for range 4 {
+		var now planView
+		if err := json.Unmarshal(answer, &now); err != nil {
+			return err
+		}
+		if now.Plan == nil {
+			return errors.New("the planner sent no timetable")
+		}
+		t := &table{rank: map[string]int{}}
+		for i, code := range now.Wishes {
+			t.rank[code] = i + 1
+		}
+		for _, o := range now.Details {
+			t.courses = append(t.courses, o.Course)
+		}
+		if err := edit(now.Plan, t); err != nil {
+			return err
+		}
+		// Without required, the planner keeps it as it is.
+		body, err := json.Marshal(map[string]any{"semester": now.Semester, "rev": now.Rev, "courses": now.Courses, "wishes": now.Wishes})
+		if err != nil {
+			return err
+		}
+		saved, err := c.call("PUT", "plan", body)
+		var refused *apiError
+		if errors.As(err, &refused) && refused.status == http.StatusConflict {
+			var newer struct{ Plan json.RawMessage }
+			if err := json.Unmarshal(refused.body, &newer); err != nil {
+				return err
+			}
+			answer = newer.Plan
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		return c.showPlan(saved)
+	}
+	return errors.New("the timetable keeps changing; try again")
+}
+
+func (c *command) showPlan(answer []byte) error {
+	var p planView
+	if done, err := c.read(answer, &p); done || err != nil {
+		return err
+	}
+	if p.Plan == nil {
+		return errors.New("the planner sent no timetable")
+	}
+	c.say("Semester %s: %s, credits: %s", p.Semester, count(len(p.Courses), "course"), number(p.Summary.Credits))
+	slices.SortStableFunc(p.Details, func(a, b courseView) int { return p.place(a.Code) - p.place(b.Code) })
+	rows := [][]string{}
+	for _, o := range p.Details {
+		kind, note := "", ""
+		if o.Wish > 0 {
+			kind = fmt.Sprintf("志願 %d", o.Wish)
+		} else if slices.Contains(p.Required, o.Code) {
+			kind = "必修課"
+		}
+		if i := slices.IndexFunc(p.Summary.Backups, func(b backup) bool { return b.Code == o.Code }); i >= 0 {
+			note = "backup for " + p.Summary.Backups[i].For
+		}
+		rows = append(rows, append([]string{kind}, courseRow(o.Course, note)...))
+	}
+	c.table(rows)
+	for _, x := range p.Summary.Clashes {
+		c.say("Clash: %s and %s, %s", x.Codes[0], x.Codes[1], when(x.Slots))
+	}
+	if len(p.Summary.Unknown) > 0 {
+		c.say("Not in this semester's data: %s", strings.Join(p.Summary.Unknown, ", "))
+	}
+	return nil
+}
+
+// place orders the timetable as the page does: ranked choices, then other courses, then required classes.
+func (p *planView) place(code string) int {
+	if i := slices.Index(p.Wishes, code); i >= 0 {
+		return i
+	}
+	if slices.Contains(p.Required, code) {
+		return maxCourses + 1
+	}
+	return maxCourses
+}
+
+func coursePath(path, code string) string { return path + url.PathEscape(strings.ToUpper(code)) }
+
+// marks says how a course relates to the timetable.
+func (o *courseView) marks() string {
+	marks := []string{}
+	if o.Wish > 0 {
+		marks = append(marks, fmt.Sprintf("志願 %d", o.Wish))
+	} else if o.Planned {
+		marks = append(marks, "in the timetable")
+	}
+	if len(o.Clashes) > 0 {
+		marks = append(marks, "clashes with "+strings.Join(o.Clashes, ", "))
+	}
+	if o.CanBackUp {
+		marks = append(marks, "could be a backup")
+	}
+	if o.Closed {
+		marks = append(marks, "students cannot register themselves")
+	}
+	return strings.Join(marks, "; ")
+}
+
+func courseRow(o *Course, note string) []string {
+	row := []string{o.Code, seats(o), number(o.Credit) + " cr", when(o.Slots), o.Name, o.Teacher}
+	if note != "" {
+		row = append(row, "["+note+"]")
+	}
+	return row
+}
+
+func seats(o *Course) string {
+	switch left := o.left(); {
+	case left == nil:
+		return "no limit"
+	case *left <= 0:
+		return "full"
+	default:
+		return number(*left) + " left"
+	}
+}
+
+func count(n int, what string) string {
+	if n != 1 {
+		what += "s"
+	}
+	return fmt.Sprint(n, " ", what)
+}
+
+// terms spells out the school's one-character marks as the page does.
+var terms = map[string]string{"必": "必修", "選": "選修", "半": "半學年", "全": "全學年"}
+
+func number(n float64) string { return strconv.FormatFloat(n, 'f', -1, 64) }
+
+func shortTime(s string) string {
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t.Local().Format("2006-01-02 15:04")
+	}
+	return s
+}
+
+// when writes periods in the form of the slots filter, with ranges: W3-4 FA.
+func when(slots []string) string {
+	runs := []string{}
+	for i := 0; i < len(slots); {
+		j := i
+		for j+1 < len(slots) && slots[j+1][0] == slots[i][0] && slices.Index(periods, slots[j+1][1:]) == slices.Index(periods, slots[j][1:])+1 {
+			j++
+		}
+		run := slots[i]
+		if j > i {
+			run += "-" + slots[j][1:]
+		}
+		runs, i = append(runs, run), j+1
+	}
+	return strings.Join(runs, " ")
+}
+
+func (c *command) say(format string, args ...any) {
+	fmt.Fprintln(c.out, strings.TrimRight(clean(fmt.Sprintf(format, args...)), " "))
+}
+
+func (c *command) note(format string, args ...any) {
+	fmt.Fprintln(c.errOut, clean(fmt.Sprintf(format, args...)))
+}
+
+// clean drops control characters. Course text comes from others, and in a terminal they can do more than show text.
+func clean(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.In(r, unicode.Cc, unicode.Cf) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// table prints rows in columns that line up.
+func (c *command) table(rows [][]string) {
+	widest := []int{}
+	for _, row := range rows {
+		for i, cell := range row {
+			if i == len(widest) {
+				widest = append(widest, 0)
+			}
+			widest[i] = max(widest[i], columns(clean(cell)))
+		}
+	}
+	for _, row := range rows {
+		var line strings.Builder
+		for i, cell := range row {
+			if widest[i] > 0 {
+				line.WriteString(cell + strings.Repeat(" ", widest[i]-columns(clean(cell))+2))
+			}
+		}
+		c.say("%s", line.String())
+	}
+}
+
+// columns is the width of text in a terminal, where Chinese characters take two.
+func columns(s string) int {
+	n := 0
+	for _, r := range s {
+		n++
+		if r >= 0x1100 && r <= 0x115f || r >= 0x2e80 && r <= 0xa4cf || r >= 0xac00 && r <= 0xd7a3 || r >= 0xf900 && r <= 0xfaff ||
+			r >= 0xfe30 && r <= 0xfe6f || r >= 0xff00 && r <= 0xff60 || r >= 0xffe0 && r <= 0xffe6 || r >= 0x1f300 && r <= 0x3fffd {
+			n++
+		}
+	}
+	return n
+}
