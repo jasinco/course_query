@@ -1,11 +1,10 @@
 name: Release
 
-# Pushing a tag such as v1.2.0 tests, builds and publishes a release. A tag with a hyphen, such as v1.2.0-rc1,
-# becomes a pre-release. Running it by hand from the Actions tab does the same without publishing.
+# Runs only for a release: pushing a tag such as v1.2.0 tests, builds and publishes it. A tag with a hyphen, such
+# as v1.2.0-rc1, becomes a pre-release.
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -48,7 +47,7 @@ jobs:
         env:
           CGO_ENABLED: 0
         run: |
-          version=${GITHUB_REF_NAME//\//-}
+          version=$GITHUB_REF_NAME
           mkdir -p build dist
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
             os=${target%/*} arch=${target#*/} exe=
@@ -70,7 +69,6 @@ jobs:
           cat checksums.txt
 
       - name: Publish
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
