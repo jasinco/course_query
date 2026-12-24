@@ -10,8 +10,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap">
 <style>
-/* A neutral grey scale. Black marks what is chosen or can be pressed, grey blocks are the user's courses, and red, the
-   only colour, means a clash or a full course. Controls stay recognisable: boxes are ticked and actions are underlined. */
+/* A neutral grey scale. Black marks what is chosen or can be pressed, grey blocks are the user's courses, and red means a
+   clash or a full course. Only ranked courses have a tint, the same in the list as in the timetable. Controls stay recognisable: boxes are ticked and actions are underlined. */
 :root{color-scheme:light dark;
   --bg:light-dark(#fff,#171717);--ink:light-dark(#0a0a0a,#fafafa);--soft:light-dark(#525252,#a3a3a3);--mid:light-dark(#737373,#8a8a8a);
   --line:light-dark(#e5e5e5,#333);--hover:light-dark(#f5f5f5,#262626);--fill:light-dark(#dedede,#575757);
@@ -109,6 +109,8 @@ option{background:var(--bg);color:var(--ink)}
 #edit button{min-height:40px}#edit #wipe:hover{color:var(--red)}
 #freehint{margin-bottom:12px;color:var(--soft)}#freehint:empty{display:none}
 
+/* The tint of a ranked course replaces the grey of its number and its block. */
+.hue{--fill:light-dark(oklch(.9 .055 var(--h)),oklch(.46 .065 var(--h)))}
 /* Every slot is its own tile. A course covers its tiles and the gaps between them. */
 #grid{--row:31px;--gap:3px;display:grid;gap:var(--gap);isolation:isolate;background:var(--bg);user-select:none;-webkit-user-select:none}
 #grid .h{font-size:14px;color:var(--soft);line-height:1.15;padding:7px 2px}
@@ -359,6 +361,14 @@ const inPlan = code => S.plan.some(p => p[0] === code);
 /* A planned course is either settled or a ranked wish; S.wish holds the codes in order, first choice first.
    S.must holds the settled ones that are required classes: the school has already given them, so they are never ranked. */
 const rankOf = code => S.wish.indexOf(code) + 1;
+/* A ranked course keeps its tint while it is ranked, however the order changes. The first few hues lie far apart, and
+   none is near the red of a clash. */
+const HUES = [250, 90, 155, 315, 55, 200, 350, 120, 280, 72, 180, 225], tints = new Map();
+function drawTints() {
+  for (const code of tints.keys()) if (!rankOf(code)) tints.delete(code);
+  for (const [code] of S.plan) if (rankOf(code) && !tints.has(code)) { const used = [...tints.values()]; let i = 0; while (used.includes(i)) i++; tints.set(code, i); }
+}
+const tint = code => tints.has(code) ? `--h:${HUES[tints.get(code) % HUES.length]};` : '';
 const overlap = (a, b) => a.slots.some(s => b.slots.includes(s));
 /* The first seven characters name the course and the last two its section, so they match between sections. */
 const rivals = (a, b) => overlap(a, b) || a.code.slice(0, 7) === b.code.slice(0, 7);
@@ -495,7 +505,7 @@ function week(c, bad) {
   return `<svg class="week" viewBox="0 0 ${days.length * DAY - 1} ${tall()}" data-act="info" data-code="${esc(c.code)}" aria-hidden="true"><title>這門課在一週裡的時段，灰色是課表裡已有的課</title><use href="#mine"/>${c.runs.filter(r => days.includes(r.d) && pers.includes(r.a)).map(r => block(r, `m ${!on && hit(r) ? 'bad' : ''}`)).join('')}</svg>`;
 }
 function drawBoard() {
-  drawGrid();
+  drawGrid(); drawTints();
   const list = planned(), blocks = list.flatMap(x => x.c.runs.map(r => ({...r, ...x})));
   document.querySelectorAll('#grid .k').forEach(e => e.remove());
   const over = (x, y) => x.d === y.d && x.a <= y.b && y.a <= x.b;
@@ -516,8 +526,8 @@ function drawBoard() {
       for (const b of group) {
         const alt = soft && b.lane > 0, no = rankOf(b.code);
         const w = !soft ? 100 / n : alt ? strip : 100 - strip * (n - 1), left = !soft ? w * b.lane : alt ? 100 - strip * (n - b.lane) : 0;
-        html.push(`<button type="button" class="k ${fresh.has(b.code) ? 'new' : ''} ${b.clash ? 'clash' : ''} ${alt ? 'alt' : ''}" data-act="info" data-code="${esc(b.code)}" title="${no ? `志願 ${no}　` : ''}${esc(b.c.name)}　${esc(b.c.teacher)}"
-        ${alt ? `aria-label="志願 ${no} ${esc(b.c.name)}"` : ''} style="${area(b, `--s:${b.b - b.a + 1};width:${left + w < 99.9 ? `calc(${w}% - var(--gap))` : `${w}%`};margin-left:${left}%`)}"><span>${no ? `<em>${no}</em>` : ''}${alt ? '' : esc(b.c.name)}</span></button>`);
+        html.push(`<button type="button" class="k ${no ? 'hue' : ''} ${fresh.has(b.code) ? 'new' : ''} ${b.clash ? 'clash' : ''} ${alt ? 'alt' : ''}" data-act="info" data-code="${esc(b.code)}" title="${no ? `志願 ${no}　` : ''}${esc(b.c.name)}　${esc(b.c.teacher)}"
+        ${alt ? `aria-label="志願 ${no} ${esc(b.c.name)}"` : ''} style="${area(b, `${tint(b.code)}--s:${b.b - b.a + 1};width:${left + w < 99.9 ? `calc(${w}% - var(--gap))` : `${w}%`};margin-left:${left}%`)}"><span>${no ? `<em>${no}</em>` : ''}${alt ? '' : esc(b.c.name)}</span></button>`);
       }
       group = [];
     };
@@ -543,7 +553,7 @@ function drawBoard() {
       <div class="acts">${acts}<button type="button" class="link" data-act="toggle" data-code="${esc(code)}" aria-label="移除 ${esc(c ? c.name : code)}">移除</button></div></li>`; };
   const grip = (code, i) => `<button type="button" class="grip" data-act="grip" data-code="${esc(code)}" title="拖曳調整順序，或按 ↑ ↓ 鍵" aria-label="志願 ${i + 1} ${esc(BY.get(code)?.name || code)}，按上下鍵調整順序"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>`;
   $('wishes').hidden = !S.wish.length;
-  $('ranked').innerHTML = S.wish.map((code, i) => line(code, `${grip(code, i)}<i>${i + 1}</i>`, '')).join('');
+  $('ranked').innerHTML = S.wish.map((code, i) => line(code, `${grip(code, i)}<i class="hue" style="${tint(code)}">${i + 1}</i>`, '')).join('');
   const settled = S.plan.map(p => p[0]).filter(code => !rankOf(code)), must = settled.filter(code => S.must.includes(code)), rest = settled.filter(code => !S.must.includes(code));
   $('required').hidden = !must.length; $('mustn').textContent = `${must.length} 門`; $('others').hidden = !rest.length; $('others').firstChild.hidden = !must.length;
   $('must').innerHTML = must.map(code => line(code, '', '')).join('');
