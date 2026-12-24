@@ -81,7 +81,7 @@ a.link{display:inline-grid;align-items:center;text-decoration:none}
 #more{width:100%;margin-top:8px}
 #none{padding:40px 0}
 
-#board{background:var(--board);color:#fff;padding:20px max(12px,1.6vw) 32px}
+#board{background:var(--board);color:#fff;padding:20px max(12px,1.6vw) 92px}
 #board :focus-visible{outline-color:#fff}
 #board header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:12px}
 #board h2{font-size:26px;line-height:1.05;font-weight:800}
@@ -117,12 +117,13 @@ a.link{display:inline-grid;align-items:center;text-decoration:none}
 #plan summary{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;list-style:none}#plan summary::-webkit-details-marker{display:none}#plan summary h3{margin:0}
 #plan summary::after{content:"";width:10px;height:10px;margin:0 8px 0 auto;border:solid #fff;border-width:0 3px 3px 0;rotate:45deg;translate:0 -3px}#plan [open]>summary::after{rotate:225deg;translate:0 3px}
 #plan summary:hover h3{text-decoration:underline;text-underline-offset:3px}#plan summary+p{margin-top:6px}
-#plan #ranked li{grid-template-columns:32px minmax(0,1fr) auto}
+#plan #ranked li{display:flex;position:relative;scroll-margin:8px 0 84px}#ranked .open{flex:1;min-width:0}
+.grip{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:0 -8px 0 -10px;border-radius:8px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.grip:hover{background:var(--cell)}.grip:active{cursor:grabbing}#ranked li:only-child .grip{display:none}
+.grip svg{width:20px;height:20px;stroke:#fff;stroke-width:2.5;stroke-linecap:round;fill:none}
+#plan #ranked .lift{z-index:1;border-color:transparent;border-radius:8px;background:var(--board);box-shadow:0 0 0 2px #fff,0 8px 20px rgba(0,0,0,.35)}
 #plan #ranked i{width:32px;border-radius:6px;color:#14161c;font-style:normal;font-weight:800;font-size:18px;display:grid;place-items:center}
 .acts{display:flex;align-items:center;gap:4px 10px}
-.mv{width:44px;height:44px;border-radius:8px;background:var(--cell);display:grid;place-items:center}
-.mv:hover{background:rgba(255,255,255,.3)}.mv[aria-disabled=true]{opacity:.35;cursor:default}
-.mv svg{width:18px;height:18px;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;fill:none}
 .k em{font-style:normal;font-weight:800;background:#14161c;color:#fff;border-radius:4px;padding:0 4px;margin-inline-end:3px}
 .k.alt{justify-content:center;padding-inline:0;border-left:2px dashed #14161c;border-radius:0 4px 4px 0}
 .k.alt em{background:none;color:inherit;padding:0;margin:0}
@@ -156,11 +157,11 @@ dialog::backdrop{background:rgba(10,12,24,.55)}
 #toast{position:fixed;left:50%;bottom:20px;translate:-50% 0;z-index:9;display:flex;gap:16px;align-items:center;background:#15171c;color:#fff;border:1px solid #4a4e58;border-radius:8px;padding:4px 16px;min-height:48px;max-width:calc(100vw - 24px)}
 #toast button{font-weight:600;text-decoration:underline;min-height:44px;flex:none}
 
-@media(max-width:480px){#plan .acts{grid-column:2/-1}#plan #ranked li,#plan ul li{grid-template-columns:auto minmax(0,1fr);gap:4px 12px}#dept{grid-column:1/-1;order:-1}#list li{grid-template-columns:minmax(0,1fr) 44px}#list .add{grid-area:1/2}#list .sy{grid-area:2/2}#list .seat{grid-area:2/1;display:flex;align-items:center;gap:10px;text-align:start}#list .seat strong{font-size:14px}#list .bar{flex:1;margin:0}
+@media(max-width:480px){#plan .acts{grid-column:2/-1}#plan ul li{grid-template-columns:auto minmax(0,1fr);gap:4px 12px}#dept{grid-column:1/-1;order:-1}#list li{grid-template-columns:minmax(0,1fr) 44px}#list .add{grid-area:1/2}#list .sy{grid-area:2/2}#list .seat{grid-area:2/1;display:flex;align-items:center;gap:10px;text-align:start}#list .seat strong{font-size:14px}#list .bar{flex:1;margin:0}
   #grid{--row:40px}#board header{gap:4px 10px}#board h2{font-size:23px}#grid .p span{display:none}#info{padding:18px}#board .k{font-size:13px;padding:3px}}
 @media(min-width:1040px){body{grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(460px,42%,680px)}#tabs{display:none}
   body[data-view] #find,body[data-view] #board{display:block;grid-area:auto}.narrow{display:none}}
-@media(prefers-reduced-motion:no-preference){.chip,.c,.add{transition:background-color .12s}}
+@media(prefers-reduced-motion:no-preference){.chip,.c,.add{transition:background-color .12s}.sorting li:not(.lift){transition:transform .15s}}
 </style>
 </head>
 <body data-view="find">
@@ -227,7 +228,7 @@ dialog::backdrop{background:rgba(10,12,24,.55)}
   <div id="clash" hidden><p id="clashtext" role="status"></p><button type="button" id="rank" data-act="rank">互為備選，排入志願序</button></div>
   <p id="hint">按課程旁的＋加入課表，或用「匯入選課清單」帶入學校選課系統的課表。點選或拖曳空格，就只列出那些時段的課；按星期或節次可一次選整排。怕沒抽中，就把備選的課也加進來，再排志願序。</p>
   <div id="plan">
-    <section id="wishes" hidden><h3>登記志願</h3><p>上面的優先。時間重疊或同一門課的志願互為備選，不算衝堂。</p><ol id="ranked"></ol></section>
+    <section id="wishes" hidden><h3>登記志願</h3><p>上面的優先，拖曳 ☰ 調整順序。時間重疊或同一門課的志願互為備選，不算衝堂。</p><ol id="ranked"></ol></section>
     <section id="required" hidden><details><summary><h3>必修課</h3><span id="mustn" class="num"></span></summary><p>已在學校的選課清單裡，不用排志願。</p><ul id="must"></ul></details></section>
     <section id="others" hidden><h3>其他課</h3><ul id="fixed"></ul></section>
   </div>
@@ -495,10 +496,9 @@ function drawBoard() {
     return `<li>${mark}${c ? `<button type="button" class="open" data-act="info" data-code="${esc(code)}"><b>${esc(c.name)}</b><span class="num">${esc(code)}　${esc(c.when)}　${c.credit} 學分${over ? `　${rankOf(over.code) ? `志願 ${rankOf(over.code)} 的備選` : `已有${esc(over.name)}`}` : ''}</span></button>` : `<span>${esc(code)} 不在這份課程資料中</span>`}
       <div class="acts">${acts}<button type="button" class="link" data-act="toggle" data-code="${esc(code)}" aria-label="移除 ${esc(c ? c.name : code)}">移除</button></div></li>`; };
   const paintOf = code => `background:${COLORS[S.plan.find(p => p[0] === code)[1] % COLORS.length]}`;
-  const move = (code, act, off, label, d) => `<button type="button" class="mv" data-act="${act}" data-code="${esc(code)}" aria-disabled="${off}" aria-label="${label}"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="${d}"/></svg></button>`;
+  const grip = (code, i) => `<button type="button" class="grip" data-act="grip" data-code="${esc(code)}" title="拖曳調整順序，或按 ↑ ↓ 鍵" aria-label="志願 ${i + 1} ${esc(BY.get(code)?.name || code)}，按上下鍵調整順序"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>`;
   $('wishes').hidden = !S.wish.length;
-  $('ranked').innerHTML = S.wish.map((code, i) => line(code, `<i style="${paintOf(code)}">${i + 1}</i>`,
-    move(code, 'up', i === 0, `志願 ${i + 1} 往前移`, 'M3 11l6-6 6 6') + move(code, 'down', i === S.wish.length - 1, `志願 ${i + 1} 往後移`, 'M3 7l6 6 6-6'))).join('');
+  $('ranked').innerHTML = S.wish.map((code, i) => line(code, `${grip(code, i)}<i style="${paintOf(code)}">${i + 1}</i>`, '')).join('');
   const settled = S.plan.map(p => p[0]).filter(code => !rankOf(code)), must = settled.filter(code => S.must.includes(code)), rest = settled.filter(code => !S.must.includes(code));
   $('required').hidden = !must.length; $('mustn').textContent = `${must.length} 門`; $('others').hidden = !rest.length; $('others').firstChild.hidden = !must.length;
   $('must').innerHTML = must.map(code => line(code, `<i style="${paintOf(code)}"></i>`, '')).join('');
@@ -607,10 +607,11 @@ function wish(code) {
   if (rankOf(code)) return setPlan(S.plan, '已移出志願序，仍在課表中', S.wish.filter(w => w !== code));
   setPlan(S.plan, `已排為志願 ${S.wish.length + 1}`, [...S.wish, code]);
 }
-function shift(code, by) {
-  const i = S.wish.indexOf(code), j = i + by, next = [...S.wish];
-  if (i < 0 || j < 0 || j >= next.length) return;
-  [next[i], next[j]] = [next[j], next[i]]; setPlan(S.plan, '', next);
+function place(code, to) {
+  const next = S.wish.filter(w => w !== code);
+  if (!rankOf(code) || to < 0 || to > next.length || to === rankOf(code) - 1) return;
+  next.splice(to, 0, code); setPlan(S.plan, `${BY.get(code)?.name || code} 移到志願 ${to + 1}`, next);
+  $('ranked').children[to].scrollIntoView({block: 'nearest'});
 }
 /* Codes, in the given order, that overlap another one of them and are not ranked yet. */
 const unranked = codes => { const any = codes.filter(c => BY.has(c) && !S.must.includes(c)); return any.filter(a => !rankOf(a) && any.some(b => b !== a && overlap(BY.get(a), BY.get(b)))); };
@@ -660,8 +661,8 @@ const ACTS = {
   same: c => { $('dlg').close(); view('find'); reset({q: BY.get(c).name, level: ''}); $('find').scrollTop = 0; },
   slots: () => { S.slots = []; paintSlots(); filter(); }, reset: () => reset(),
   site: c => openSite(BY.get(c)), shut: () => $('site').close(),
-  wish, up: c => shift(c, -1), down: c => shift(c, 1),
-  rank: () => setPlan(S.plan, '已排入志願序，用箭頭調整先後', [...S.wish, ...unranked(S.plan.map(p => p[0]))]),
+  wish, grip: () => {},
+  rank: () => setPlan(S.plan, '已排入志願序，拖曳 ☰ 調整先後', [...S.wish, ...unranked(S.plan.map(p => p[0]))]),
   wipe: () => setPlan([], '已清空課表', [], {must: [], list: [], seen: false}),
   undo: () => { undo?.(); $('toast').hidden = true; },
 };
@@ -703,6 +704,51 @@ for (const [on, off] of [['pointerover', 'pointerleave'], ['focusin', 'focusout'
   $('list').addEventListener(on, e => ghost(BY.get(e.target.closest('li')?.dataset.code)));
   $('list').addEventListener(off, () => ghost(null));
 }
+
+/* Dragging ☰ reorders the ranked wishes. The rows only shift on screen until the drop, and the panel scrolls when the
+   pointer is near its edge. */
+let drag = null;
+function dragTo(y) {
+  const d = drag, i = d.from, panel = $('board');
+  if (!d.li.isConnected) return drop(false); // the timetable changed elsewhere, and the list was drawn again
+  const least = -d.tops[i], most = d.end - d.tops[i] - d.size[i], by = Math.max(least, Math.min(most, y - d.y + panel.scrollTop - d.scroll));
+  const middle = d.tops[i] + by + d.size[i] / 2;
+  Object.assign(d, {last: y, up: by > least, down: by < most});
+  d.to = d.rows.filter((_, k) => k !== i && d.tops[k] + d.size[k] / 2 + (k > i ? -1 : 1) * d.size[i] / 2 < middle).length;
+  d.rows.forEach((li, k) => {
+    const at = k === i ? d.to : k > i && k <= d.to ? k - 1 : k < i && k >= d.to ? k + 1 : k;
+    li.style.transform = `translateY(${k === i ? by : (at - k) * d.size[i]}px)`;
+    li.querySelector('i').textContent = at + 1;
+  });
+}
+function edge(d) {
+  if (drag !== d) return;
+  const panel = $('board'), box = panel.getBoundingClientRect(), y = d.last, was = panel.scrollTop, above = y - box.top - 48, below = y - box.bottom + 48;
+  if (d.up && above < 0) panel.scrollTop += Math.floor(above / 4); else if (d.down && below > 0) panel.scrollTop += Math.ceil(below / 4);
+  if (panel.scrollTop !== was) dragTo(y);
+  requestAnimationFrame(() => edge(d));
+}
+function drop(keep) {
+  const d = drag; if (!d) return;
+  drag = null; $('ranked').classList.remove('sorting');
+  if (!d.li.isConnected) return;
+  d.li.classList.remove('lift');
+  d.rows.forEach((li, k) => { li.style.transform = ''; li.querySelector('i').textContent = k + 1; });
+  if (keep) place(d.code, d.to);
+}
+$('ranked').addEventListener('pointerdown', e => {
+  const b = e.target.closest('.grip'); if (!b || e.button || !e.isPrimary || drag) return;
+  const rows = [...$('ranked').children], li = b.closest('li'), tops = rows.map(r => r.offsetTop - rows[0].offsetTop), size = rows.map(r => r.offsetHeight), from = rows.indexOf(li);
+  drag = {code: b.dataset.code, li, rows, tops, size, from, to: from, end: tops.at(-1) + size.at(-1), y: e.clientY, last: e.clientY, scroll: $('board').scrollTop};
+  b.setPointerCapture(e.pointerId); li.classList.add('lift'); $('ranked').classList.add('sorting'); edge(drag);
+});
+$('ranked').addEventListener('pointermove', e => { if (drag && e.isPrimary) dragTo(e.clientY); });
+addEventListener('pointerup', e => { if (e.isPrimary) drop(true); }); addEventListener('pointercancel', () => drop(false)); addEventListener('blur', () => drop(false));
+addEventListener('keydown', e => { if (drag && e.key === 'Escape') { e.preventDefault(); drop(false); } });
+$('ranked').addEventListener('keydown', e => {
+  const b = e.target.closest('.grip'), by = {ArrowUp: -1, ArrowDown: 1}[e.key]; if (!b || !by || drag) return;
+  e.preventDefault(); place(b.dataset.code, rankOf(b.dataset.code) - 1 + by);
+});
 
 /* ---- data ---- */
 const RETRY = 60 * 60e3;
