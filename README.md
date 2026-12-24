@@ -166,9 +166,11 @@ cd plugins/firefox && zip -r ../../course-query.xpi .
 
 改好後執行 `make`（會先檢查型別），再重新啟動程式。
 
+推送到 `main` 或開 pull request 時，[Woodpecker CI](https://woodpecker-ci.org) 會依 `.woodpecker/ci.yaml` 產生網頁、在 Linux 上執行測試，並編譯、打包各平台的執行檔。
+
 ### 發佈新版本
 
-推送版本標籤後，GitHub Actions 會在 Linux、macOS 和 Windows 上測試，再編譯各平台的執行檔、打包外掛並建立 Release：
+推送版本標籤後，Woodpecker CI 會做同樣的檢查，再把各平台的執行檔和外掛發佈成 GitHub Release：
 
 ```sh
 git tag -m v0.2.0 v0.2.0
@@ -176,6 +178,8 @@ git push origin v0.2.0
 ```
 
 名稱帶有 `-` 的標籤（例如 `v0.2.0-rc1`）會標示為預先發行版本。
+
+發佈前要先在 Woodpecker 的專案設定新增名為 `github_token` 的 secret，事件只勾選 tag。內容是只能存取這個專案的 GitHub fine-grained token，權限為 Contents: Read and write。
 
 ## 授權
 
