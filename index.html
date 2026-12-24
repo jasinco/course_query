@@ -48,7 +48,9 @@ select{height:44px;width:100%;padding:0 10px;border:1px solid var(--line);border
 .chip:has(:checked){background:var(--blue);color:var(--on-blue);font-weight:600}
 .chip:has(:focus-visible){outline:3px solid var(--blue);outline-offset:2px}
 .link{color:var(--blue);font-weight:600;min-height:44px;padding:0 4px}
-.link:disabled{color:var(--soft);cursor:default}.link:hover{text-decoration:underline}
+.link:disabled{color:var(--soft);cursor:default}.sy{display:grid;place-items:center}
+a.link{display:inline-grid;align-items:center;text-decoration:none}
+.link:hover{text-decoration:underline}
 
 #slotbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;background:var(--fill);border-radius:8px;padding:8px 14px}
 #slotbar p{flex:1 1 180px}
@@ -56,7 +58,7 @@ select{height:44px;width:100%;padding:0 10px;border:1px solid var(--line);border
 #head h2{font-size:22px;font-weight:800;margin-right:auto}
 #head select{width:auto}
 
-#list li{display:grid;grid-template-columns:minmax(0,1fr) 104px 44px;gap:4px 16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+#list li{display:grid;grid-template-columns:minmax(0,1fr) 104px 44px 44px;gap:4px 16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
 #list .open{display:block;width:100%;text-align:start}
 #list b{font-size:18px;font-weight:600;line-height:1.35}
 #list .open:hover b{color:var(--blue);text-decoration:underline}
@@ -122,6 +124,11 @@ select{height:44px;width:100%;padding:0 10px;border:1px solid var(--line);border
 
 dialog{width:min(620px,calc(100vw - 24px));max-height:calc(100% - 32px);border:0;border-radius:12px;padding:0;background:var(--bg);color:var(--ink);overflow-y:auto}
 dialog::backdrop{background:rgba(10,12,24,.55)}
+#site{width:calc(100vw - 24px);height:calc(100% - 24px);max-width:none;max-height:none;overflow:hidden}
+#site[open]{display:flex;flex-direction:column}
+#site header{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;padding:8px 20px}
+#site h3{font-size:18px;line-height:1.3;font-weight:800;margin:0}#site p{color:var(--soft);font-size:15px;margin-right:auto}
+#site iframe{flex:1;width:100%;border:0;border-top:1px solid var(--line);background:#fff}
 #info{padding:24px}
 #info h3{font-size:28px;line-height:1.15;font-weight:800;margin-bottom:4px}
 #info dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px;margin:18px 0}
@@ -131,7 +138,7 @@ dialog::backdrop{background:rgba(10,12,24,.55)}
 #toast{position:fixed;left:50%;bottom:20px;translate:-50% 0;z-index:9;display:flex;gap:16px;align-items:center;background:#15171c;color:#fff;border:1px solid #4a4e58;border-radius:8px;padding:4px 16px;min-height:48px;max-width:calc(100vw - 24px)}
 #toast button{font-weight:600;text-decoration:underline;min-height:44px;flex:none}
 
-@media(max-width:480px){#plan .acts{grid-column:2/-1}#plan #ranked li,#plan #fixed li{grid-template-columns:auto minmax(0,1fr);gap:4px 12px}#dept{grid-column:1/-1;order:-1}#list li{grid-template-columns:minmax(0,1fr) 44px}#list .seat{grid-row:2;grid-column:1/-1;display:flex;align-items:center;gap:10px;text-align:start}#list .seat strong{font-size:14px}#list .bar{flex:1;margin:0}
+@media(max-width:480px){#plan .acts{grid-column:2/-1}#plan #ranked li,#plan #fixed li{grid-template-columns:auto minmax(0,1fr);gap:4px 12px}#dept{grid-column:1/-1;order:-1}#list li{grid-template-columns:minmax(0,1fr) 44px}#list .add{grid-area:1/2}#list .sy{grid-area:2/2}#list .seat{grid-area:2/1;display:flex;align-items:center;gap:10px;text-align:start}#list .seat strong{font-size:14px}#list .bar{flex:1;margin:0}
   #grid{--row:40px}#board header{gap:4px 10px}#board h2{font-size:23px}#grid .p span{display:none}#info{padding:18px}#board .k{font-size:13px;padding:3px}}
 @media(min-width:1040px){body{grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(460px,42%,680px)}#tabs{display:none}
   body[data-view] #find,body[data-view] #board{display:block;grid-area:auto}.narrow{display:none}}
@@ -206,6 +213,10 @@ dialog::backdrop{background:rgba(10,12,24,.55)}
 </aside>
 
 <dialog id="dlg" aria-labelledby="dname"><div id="info"></div></dialog>
+<dialog id="site" aria-labelledby="sname">
+  <header><h3 id="sname"></h3><p>課號已填好，按「查詢」，再按表格最右邊的「⋯」（看不到就往右捲）</p>
+    <a class="link" id="sout" target="_blank" rel="noopener">在新分頁開啟</a><button type="button" class="link" data-act="shut">關閉</button></header>
+</dialog>
 <div id="toast" role="status" hidden><span id="tmsg"></span><button type="button" data-act="undo" id="undo">復原</button></div>
 
 <script src="courses.js"></script>
@@ -332,6 +343,19 @@ function seat(c) {
 }
 const addBtn = c => { const on = inPlan(c.code);
   return `<button type="button" class="add" data-act="toggle" data-code="${esc(c.code)}" aria-pressed="${on}" aria-label="${on ? '從課表移除' : '加入課表'} ${esc(c.name)}">${on ? TICK : PLUS}</button>`; };
+/* The syllabus stays on the school's own search page. That page opens in a frame when this one runs on the
+   user's computer; a hosted copy may not frame other sites, so there it is a plain link. */
+const FRAMES = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const site = c => `https://querycourse.ntust.edu.tw/QueryCourse/?CourseNo=${encodeURIComponent(c.code)}${DATA.semester ? `&Semester=${encodeURIComponent(DATA.semester)}` : ''}#/`;
+const sheetBtn = (c, text, cls = '') => FRAMES
+  ? `<button type="button" class="link ${cls}" data-act="site" data-code="${esc(c.code)}" aria-label="${esc(c.name)}的課程大綱">${text}</button>`
+  : `<a class="link ${cls}" href="${esc(site(c))}" target="_blank" rel="noopener" title="課號已填好，按「查詢」，再按「⋯」" aria-label="在學校網站看${esc(c.name)}的課程大綱">${text}</a>`;
+function openSite(c) {
+  $('sname').textContent = `${c.name} ${c.code}`; $('sout').href = site(c);
+  const f = document.createElement('iframe');
+  f.title = '臺科大課程查詢系統'; f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals'); f.src = site(c);
+  $('site').append(f); $('site').showModal();
+}
 function conflict(c, tag) {
   if (joins(c)) return `<${tag} class="spare">可當備選，加入後排為志願 ${S.wish.length + 1}</${tag}>`;
   const bad = [...new Set(clashes(c).map(b => b.name))];
@@ -343,7 +367,7 @@ function row(c) {
     <span class="when num">${esc(c.when)}</span> <span class="meta" style="display:inline">　${c.credit} 學分　${esc(c.req)}修${c.dim ? `　${esc(c.dim)} 向度` : ''}</span>
     ${conflict(c, 'div')}
     ${c.closed || c.tags.length || rankOf(c.code) ? `<div>${rankOf(c.code) ? `<span class="tag">志願 ${rankOf(c.code)}</span>` : ''}${c.closed ? '<span class="tag">不開放自選</span>' : ''}${c.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
-    </div>${seat(c)}${addBtn(c)}</li>`;
+    </div>${seat(c)}${sheetBtn(c, '大綱', 'sy')}${addBtn(c)}</li>`;
 }
 function drawList() {
   hits = query();
@@ -524,6 +548,7 @@ function info(c) {
     ${conflict(c, 'p')}
     <dl class="num">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
     <div class="foot"><button type="button" class="solid" data-act="toggle" data-code="${esc(c.code)}">${on ? '從課表移除' : '加入課表'}</button>
+    ${sheetBtn(c, '課程大綱')}
     ${on ? `<button type="button" class="link" data-act="wish" data-code="${esc(c.code)}">${rankOf(c.code) ? '移出志願序' : '排入志願'}</button>` : ''}
     ${same ? `<button type="button" class="link" data-act="same" data-code="${esc(c.code)}">看同名的其他 ${same} 班</button>` : ''}
     <button type="button" class="link" data-act="close" style="margin-left:auto">關閉</button></div>`;
@@ -543,14 +568,16 @@ const ACTS = {
   toggle: c => toggle(c), info: c => info(BY.get(c)),
   same: c => { $('dlg').close(); view('find'); reset({q: BY.get(c).name, level: ''}); $('find').scrollTop = 0; },
   slots: () => { S.slots = []; paintSlots(); filter(); }, reset: () => reset(),
+  site: c => openSite(BY.get(c)), shut: () => $('site').close(),
   wish, up: c => shift(c, -1), down: c => shift(c, 1),
   rank: () => setPlan(S.plan, '已排入志願序，用箭頭調整先後', [...S.wish, ...unranked(S.plan.map(p => p[0]))]),
   wipe: () => setPlan([], '已清空課表'),
   undo: () => { undo?.(); $('toast').hidden = true; },
 };
-document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ACTS[b.dataset.act](b.dataset.code); else if (e.target === $('dlg')) $('dlg').close(); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ACTS[b.dataset.act](b.dataset.code); else if (e.target.tagName === 'DIALOG') e.target.close(); });
 $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) view(b.dataset.view); });
 
+$('site').addEventListener('close', () => $('site').querySelector('iframe')?.remove());
 $('pick').addEventListener('change', async e => { await importList(e.target.files[0]); e.target.value = ''; });
 addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
 addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); view('board'); importList(e.dataTransfer.files[0]); } });
@@ -563,7 +590,7 @@ $('find').addEventListener('input', e => {
   if (t.id === 'level') drawBoard();
   filter();
 });
-document.addEventListener('keydown', e => { if (e.key === '/' && !/INPUT|SELECT/.test(e.target.tagName) && !$('dlg').open) { e.preventDefault(); view('find'); $('q').focus(); $('q').select(); } });
+document.addEventListener('keydown', e => { if (e.key === '/' && !/INPUT|SELECT/.test(e.target.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); view('find'); $('q').focus(); $('q').select(); } });
 
 /* Mouse drags paint periods; touch and keyboard toggle one at a time so the page can still scroll. */
 let paint = null, mouse = false;
@@ -582,7 +609,7 @@ for (const [on, off] of [['pointerover', 'pointerleave'], ['focusin', 'focusout'
 }
 
 /* ---- data ---- */
-const STALE = 10 * 60e3;
+const RETRY = 60 * 60e3;
 const LISTS = Object.fromEntries(['dept', 'dim', 'credit'].map(id => [id, $(id).innerHTML]));
 const semester = s => { const m = /^(\d+)([12H])$/.exec(s || ''); return m ? `${m[1]} 學年度${{1: '第 1 學期', 2: '第 2 學期', H: '暑期'}[m[2]]}，` : ''; };
 const asof = () => DATA.asof.length > 10 ? new Date(DATA.asof).toLocaleString('zh-TW', {dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23'}) : DATA.asof;
@@ -611,17 +638,18 @@ async function pull(quiet) {
     if (!reply.ok) throw new Error(data.error);
     load({...data, live: true}); fill(); refresh();
     if (!quiet) toast('已更新為最新人數');
-  } catch (e) { console.warn(e); retryAt = Date.now() + STALE; toast(`更新失敗，仍顯示 ${asof()} 的資料`); }
+  } catch (e) { console.warn(e); retryAt = Date.now() + RETRY; toast(`更新失敗，仍顯示 ${asof()} 的資料`); }
   busy = $('pull').disabled = false; $('pull').textContent = '更新資料';
 }
-const pullIfStale = () => { if (DATA.live && Date.now() >= retryAt && document.visibilityState === 'visible' && !(Date.now() - new Date(DATA.asof) < STALE)) pull(true); };
+/* Downloads happen on the button, or by themselves once a day: when the data is from an earlier date than today. */
+const pullIfOld = () => { if (DATA.live && Date.now() >= retryAt && document.visibilityState === 'visible' && new Date(DATA.asof).toDateString() !== new Date().toDateString()) pull(true); };
 
 const start = kept => {
   try { adopt(JSON.parse(localStorage.getItem(KEY))); } catch {}
   adopt(kept?.S);
   S.wish = S.wish.filter(inPlan);
   load(DATA); fill(); view(S.view === 'board' ? 'board' : 'find'); drawBoard(); drawList();
-  pullIfStale(); setInterval(pullIfStale, 60e3); document.addEventListener('visibilitychange', pullIfStale);
+  pullIfOld(); setInterval(pullIfOld, 60e3); document.addEventListener('visibilitychange', pullIfOld);
 };
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({S}));

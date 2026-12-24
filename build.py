@@ -5,7 +5,7 @@
 """Load NTUST courses into courses.js, which index.html reads.
 
     uv run build.py                    download the latest semester from the school site
-    uv run build.py --serve            open the page and keep its data fresh while it is open
+    uv run build.py --serve            open the page; it downloads once a day, or when you ask it to
     uv run build.py --semester 1151    a particular semester (works with --serve too)
     uv run build.py out.xlsx           use a file saved with the site's Excel button
 """
@@ -304,7 +304,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("xlsx", nargs="?", type=Path, help="read this Excel export instead of the site")
     parser.add_argument("--semester", help="such as 1152; the latest one if left out")
-    parser.add_argument("--serve", action="store_true", help="open the page and refresh its data while it is open")
+    parser.add_argument("--serve", action="store_true", help="open the page, which can then refresh its own data")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     if args.xlsx and (args.serve or args.semester):
