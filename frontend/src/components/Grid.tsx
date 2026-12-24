@@ -2,7 +2,7 @@ import {createMemo, For, onSettled} from 'solid-js';
 import type {Course} from '../catalog';
 import {setDetail} from '../dialogs';
 import {DAYNAME, PERIODS, slotAt, TIMES, type Run, type Slot} from '../periods';
-import {clashes, fresh, hue, joins, planned, rankOf} from '../plan';
+import {clashes, fresh, glaze, joins, planned, rankOf} from '../plan';
 import {filters, flipSlots, free, pointedCourse, setSlots} from '../search';
 import {days, pers} from './Week';
 
@@ -49,7 +49,7 @@ export function Grid() {
   const area = (r: Run) => ({'grid-column': `${days().indexOf(r.d) + 2}`, 'grid-row': `${pers().indexOf(r.a) + 2}/span ${r.b - r.a + 1}`});
   const ghost = createMemo(() => {
     const c = pointedCourse();
-    return c ? c.runs.map(run => ({run, bad: !free() && clashes(c).length > 0 && !joins(c)})) : [];
+    return c ? c.runs.map(run => ({run, name: c.name, bad: !free() && clashes(c).length > 0 && !joins(c)})) : [];
   });
 
   /* Mouse drags paint periods; touch and keyboard toggle one at a time so the page can still scroll. */
@@ -72,14 +72,14 @@ export function Grid() {
       <button type="button" class="h p num" data-per={p} style={{'grid-column': '1', 'grid-row': `${i() + 2}`}} aria-label={`選取每天第 ${PERIODS[p]} 節`} onClick={() => flipSlots(days().map(d => slotAt(d, p)))}>{PERIODS[p]}<span style={{'margin-left': 'auto'}}>{TIMES[PERIODS[p]].slice(0, 5)}</span></button>}</For>
     <For each={pers()}>{p => <For each={days()}>{d => {
       const slot = slotAt(d, p);
-      return <button type="button" class="c" data-slot={slot} aria-pressed={filters.slots.includes(slot) ? 'true' : 'false'} style={area({d, a: p, b: p})} aria-label={`星期${DAYNAME[d]}第 ${PERIODS[p]} 節`}
+      return <button type="button" class={['c', {late: p > PERIODS.indexOf('10')}]} data-slot={slot} aria-pressed={filters.slots.includes(slot) ? 'true' : 'false'} style={area({d, a: p, b: p})} aria-label={`星期${DAYNAME[d]}第 ${PERIODS[p]} 節`}
         onPointerDown={e => press(e, slot)} onPointerOver={() => { if (paint !== null) setSlots([slot], paint); }} onClick={e => { if (!mouse || e.detail === 0) flipSlots([slot]); }} />;
     }}</For>}</For>
     <For each={blocks()} keyed={b => b.key}>{b =>
-      <button type="button" class={['k', {hue: b().no > 0, new: fresh().has(b().c.code), clash: b().clash, alt: b().alt}]} data-act="info" data-code={b().c.code} inert={free()}
+      <button type="button" class={['k', 'glaze', {hue: b().no > 0, tall: b().b - b().a > 1 && b().width === 100, slim: b().width < 40 && !b().alt, new: fresh().has(b().c.code), clash: b().clash, alt: b().alt}]} data-act="info" data-code={b().c.code} inert={free()}
         title={`${b().no ? `志願 ${b().no}　` : ''}${b().c.name}　${b().c.teacher}`} aria-label={b().alt ? `志願 ${b().no} ${b().c.name}` : undefined}
-        style={{...area(b()), '--h': hue(b().c.code), '--s': b().b - b().a + 1, 'margin-left': `${b().left}%`, width: b().left + b().width < 99.9 ? `calc(${b().width}% - var(--gap))` : `${b().width}%`}}
-        onClick={() => setDetail(b().c.code)}><span>{b().no ? <em>{b().no}</em> : null}{b().alt ? '' : b().c.name}</span></button>}</For>
-    <For each={ghost()}>{g => <div class={['ghost', {clash: g.bad}]} style={area(g.run)} />}</For>
+        style={{...area(b()), ...glaze(b().c.code), '--s': b().b - b().a + 1, 'margin-left': `${b().left}%`, width: b().left + b().width < 99.9 ? `calc(${b().width}% - var(--gap))` : `${b().width}%`}}
+        onClick={() => setDetail(b().c.code)}><span>{b().no ? <em>{b().no}</em> : null}{b().alt ? '' : b().c.name}</span><small>{b().c.teacher}</small></button>}</For>
+    <For each={ghost()}>{g => <div class={['ghost', {clash: g.bad}]} style={{...area(g.run), '--s': g.run.b - g.run.a + 1}} aria-hidden="true"><span>{g.name}</span></div>}</For>
   </div>;
 }

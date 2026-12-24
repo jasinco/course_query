@@ -27,9 +27,9 @@ export const rankOf = (code: string) => plan().wish.indexOf(code) + 1;
 /** The planned courses that are in the data. */
 export const planned = createMemo(() => plan().codes.map(courseOf).filter(c => c !== undefined));
 
-/** A ranked course keeps its tint while it is ranked, however the order changes. The first few hues lie far apart, and
-    none is near the red of a clash. */
-const HUES = [250, 90, 155, 315, 55, 200, 350, 120, 280, 72, 180, 225];
+/** A ranked course keeps its colour while it is ranked, however the order changes. The first few hues lie far apart, and
+    none is near the matcha of a settled course or the red of a clash. */
+const HUES = [235, 70, 335, 180, 290, 205, 0, 90, 260, 160, 315, 55];
 const tints = createMemo<Map<string, number>>(before => {
   const now = new Map([...before ?? []].filter(([code]) => rankOf(code)));
   for (const code of plan().codes) {
@@ -41,10 +41,13 @@ const tints = createMemo<Map<string, number>>(before => {
   }
   return now;
 });
-export const hue = (code: string) => {
+const hue = (code: string) => {
   const i = tints().get(code);
   return i === undefined ? undefined : HUES[i % HUES.length];
 };
+/** The colour of a planned course, for a style attribute: a hue of its own if it is ranked, or else one of three matcha greens,
+    so that neighbours in the timetable can be told apart. */
+export const glaze = (code: string) => rankOf(code) ? {'--h': hue(code)} : {'--tone': [...code].reduce((n, c) => n + c.charCodeAt(0), 0) % 3 - 1};
 
 export const shared = (a: Course, b: Course): Slot[] => a.slots.filter(s => b.slots.includes(s));
 const overlap = (a: Course, b: Course) => shared(a, b).length > 0;

@@ -1,0 +1,363 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-25T01:32:24+08:00",
+  "title": "Design System: 臺科大課程查詢",
+  "extensions": {
+    "colorMeta": {
+      "moss": {
+        "role": "primary",
+        "displayName": "Moss",
+        "canonical": "#2f342c",
+        "tonalRamp": [
+          "oklch(15% 0.01 125)",
+          "oklch(27% 0.015 125)",
+          "oklch(39% 0.018 125)",
+          "oklch(51% 0.02 125)",
+          "oklch(63% 0.02 125)",
+          "oklch(75% 0.02 125)",
+          "oklch(87% 0.016 125)",
+          "oklch(95% 0.007 125)"
+        ]
+      },
+      "sage": {
+        "role": "primary",
+        "displayName": "Sage",
+        "canonical": "#b4b8a9",
+        "tonalRamp": [
+          "oklch(15% 0.013 118)",
+          "oklch(27% 0.019 118)",
+          "oklch(39% 0.023 118)",
+          "oklch(51% 0.025 118)",
+          "oklch(63% 0.025 118)",
+          "oklch(75% 0.025 118)",
+          "oklch(87% 0.02 118)",
+          "oklch(95% 0.009 118)"
+        ]
+      },
+      "night": {
+        "role": "primary",
+        "displayName": "Night, sage in dark mode",
+        "canonical": "#1c1f19",
+        "tonalRamp": [
+          "oklch(15% 0.007 125)",
+          "oklch(27% 0.011 125)",
+          "oklch(39% 0.013 125)",
+          "oklch(51% 0.015 125)",
+          "oklch(63% 0.015 125)",
+          "oklch(75% 0.015 125)",
+          "oklch(87% 0.012 125)",
+          "oklch(95% 0.005 125)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#10120e",
+        "tonalRamp": [
+          "oklch(15% 0.005 125)",
+          "oklch(27% 0.007 125)",
+          "oklch(39% 0.009 125)",
+          "oklch(51% 0.01 125)",
+          "oklch(63% 0.01 125)",
+          "oklch(75% 0.01 125)",
+          "oklch(87% 0.008 125)",
+          "oklch(95% 0.003 125)"
+        ]
+      },
+      "soft-on-sage": {
+        "role": "neutral",
+        "displayName": "Soft on sage",
+        "canonical": "#3a3e35",
+        "tonalRamp": [
+          "oklch(15% 0.009 125)",
+          "oklch(27% 0.013 125)",
+          "oklch(39% 0.016 125)",
+          "oklch(51% 0.018 125)",
+          "oklch(63% 0.018 125)",
+          "oklch(75% 0.018 125)",
+          "oklch(87% 0.014 125)",
+          "oklch(95% 0.006 125)"
+        ]
+      },
+      "soft-on-moss": {
+        "role": "neutral",
+        "displayName": "Soft on moss",
+        "canonical": "#b9b8a8",
+        "tonalRamp": [
+          "oklch(15% 0.011 105)",
+          "oklch(27% 0.017 105)",
+          "oklch(39% 0.02 105)",
+          "oklch(51% 0.022 105)",
+          "oklch(63% 0.022 105)",
+          "oklch(75% 0.022 105)",
+          "oklch(87% 0.018 105)",
+          "oklch(95% 0.008 105)"
+        ]
+      },
+      "stone": {
+        "role": "neutral",
+        "displayName": "Stone",
+        "canonical": "#b1b09e",
+        "tonalRamp": [
+          "oklch(15% 0.013 105)",
+          "oklch(27% 0.019 105)",
+          "oklch(39% 0.023 105)",
+          "oklch(51% 0.025 105)",
+          "oklch(63% 0.025 105)",
+          "oklch(75% 0.025 105)",
+          "oklch(87% 0.02 105)",
+          "oklch(95% 0.009 105)"
+        ]
+      },
+      "matcha": {
+        "role": "secondary",
+        "displayName": "Matcha",
+        "canonical": "#b5c77a",
+        "tonalRamp": [
+          "oklch(15% 0.05 118)",
+          "oklch(27% 0.075 118)",
+          "oklch(39% 0.09 118)",
+          "oklch(51% 0.1 118)",
+          "oklch(63% 0.1 118)",
+          "oklch(75% 0.1 118)",
+          "oklch(87% 0.08 118)",
+          "oklch(95% 0.035 118)"
+        ]
+      },
+      "tried": {
+        "role": "secondary",
+        "displayName": "White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.0 118)",
+          "oklch(27% 0.0 118)",
+          "oklch(39% 0.0 118)",
+          "oklch(51% 0 118)",
+          "oklch(63% 0 118)",
+          "oklch(75% 0 118)",
+          "oklch(87% 0.0 118)",
+          "oklch(95% 0.0 118)"
+        ]
+      },
+      "ember": {
+        "role": "secondary",
+        "displayName": "Ember",
+        "canonical": "oklch(.68 .165 33)",
+        "tonalRamp": [
+          "oklch(15% 0.083 33)",
+          "oklch(27% 0.124 33)",
+          "oklch(39% 0.149 33)",
+          "oklch(51% 0.165 33)",
+          "oklch(63% 0.165 33)",
+          "oklch(75% 0.165 33)",
+          "oklch(87% 0.132 33)",
+          "oklch(95% 0.058 33)"
+        ]
+      },
+      "seal-red": {
+        "role": "secondary",
+        "displayName": "Seal Red",
+        "canonical": "#7c1c10",
+        "tonalRamp": [
+          "oklch(15% 0.07 31)",
+          "oklch(27% 0.105 31)",
+          "oklch(39% 0.126 31)",
+          "oklch(51% 0.14 31)",
+          "oklch(63% 0.14 31)",
+          "oklch(75% 0.14 31)",
+          "oklch(87% 0.112 31)",
+          "oklch(95% 0.049 31)"
+        ]
+      },
+      "glaze-ink": {
+        "role": "neutral",
+        "displayName": "Glaze Ink",
+        "canonical": "#151712",
+        "tonalRamp": [
+          "oklch(15% 0.005 125)",
+          "oklch(27% 0.007 125)",
+          "oklch(39% 0.009 125)",
+          "oklch(51% 0.01 125)",
+          "oklch(63% 0.01 125)",
+          "oklch(75% 0.01 125)",
+          "oklch(87% 0.008 125)",
+          "oklch(95% 0.003 125)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The credit total."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Dialog titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Course names."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Codes, times, seats, age of the data."
+      },
+      "seal": {
+        "displayName": "Seal",
+        "purpose": "The seal and the days of the week."
+      }
+    },
+    "shadows": [
+      {
+        "name": "in-hand",
+        "value": "0 10px 28px rgb(0 0 0/.4)",
+        "purpose": "A wish that is being dragged."
+      },
+      {
+        "name": "in-front",
+        "value": "0 24px 70px rgb(0 0 0/.4)",
+        "purpose": "Dialogs."
+      },
+      {
+        "name": "picker",
+        "value": "0 18px 50px rgb(0 0 0/.35)",
+        "purpose": "The panel of a picker."
+      },
+      {
+        "name": "message",
+        "value": "0 10px 30px rgb(0 0 0/.3)",
+        "purpose": "The message at the bottom."
+      }
+    ],
+    "motion": [
+      {
+        "name": "out",
+        "value": "cubic-bezier(.16,1,.3,1)",
+        "purpose": "Anything that lands or settles."
+      },
+      {
+        "name": "land",
+        "value": ".6s",
+        "purpose": "An added course goes from white to its glaze."
+      },
+      {
+        "name": "state",
+        "value": ".15s",
+        "purpose": "Hover and pressed."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "560px"
+      },
+      {
+        "name": "two-sides",
+        "value": "1040px"
+      },
+      {
+        "name": "filter-rail",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Quiet button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "A lighter patch of the field it stands on.",
+      "html": "<button class=\"ds-quiet\">清除條件</button>",
+      "css": ".ds-quiet{font:600 15px/1.35 Inter,sans-serif;border:0;cursor:pointer;font-size:14px;font-weight:500;height:38px;padding:0 14px;border-radius:10px;background:#cbcdc3;color:#10120e;transition:background .15s}.ds-quiet:hover{background:#dddfd8}.ds-quiet:active{scale:.97}.ds-quiet:focus-visible{outline:2px solid #151712;outline-offset:2px}"
+    },
+    {
+      "name": "Solid button",
+      "kind": "button",
+      "refersTo": "button-solid",
+      "description": "The main action of a dialog, on sage.",
+      "html": "<button class=\"ds-solid\">加入課表</button>",
+      "css": ".ds-solid{font:600 15px/1.35 Inter,sans-serif;border:0;cursor:pointer;font-weight:500;height:44px;padding:0 20px;border-radius:10px;background:#2f342c;color:#fff}.ds-solid:hover{background:#2a2f27}.ds-solid:active{scale:.97}.ds-solid:focus-visible{outline:2px solid #151712;outline-offset:2px}"
+    },
+    {
+      "name": "Solid button on moss",
+      "kind": "button",
+      "refersTo": "button-solid-on-moss",
+      "description": "The filled button on the dark side.",
+      "html": "<button class=\"ds-stone\">更新資料</button>",
+      "css": ".ds-stone{font:600 15px/1.35 Inter,sans-serif;border:0;cursor:pointer;font-size:14px;font-weight:500;height:38px;padding:0 14px;border-radius:10px;background:#b1b09e;color:#10120e}.ds-stone:hover{background:#bebdad}.ds-stone:focus-visible{outline:2px solid #fff;outline-offset:2px}"
+    },
+    {
+      "name": "Settled course",
+      "kind": "card",
+      "refersTo": "course-settled",
+      "description": "A course in the timetable.",
+      "html": "<button class=\"ds-course\">管理會計<small>張鳳真</small></button>",
+      "css": ".ds-course{font:600 15px/1.35 Inter,sans-serif;border:0;cursor:pointer;width:92px;height:108px;padding:7px 9px;border-radius:6px;background:#b5c77a;color:#151712;font-size:14px;font-weight:700;text-align:start;display:flex;flex-direction:column;gap:3px}.ds-course small{font-size:12.5px;font-weight:500}.ds-course:hover{filter:brightness(1.08)}.ds-course:focus-visible{outline:2px solid #fff;outline-offset:2px}"
+    },
+    {
+      "name": "Tried course",
+      "kind": "custom",
+      "refersTo": "course-tried",
+      "description": "The course under the pointer, on the week.",
+      "html": "<div class=\"ds-tried\">創意思考與設計美學</div>",
+      "css": ".ds-tried{box-sizing:border-box;width:92px;height:108px;padding:7px 9px;border-radius:6px;background:#fff;color:#151712;font:700 14px/1.3 Inter,sans-serif}"
+    },
+    {
+      "name": "Seal",
+      "kind": "custom",
+      "refersTo": "seal",
+      "description": "Stands beside the credit total.",
+      "html": "<span class=\"ds-seal\"><i>課</i><i>表</i></span>",
+      "css": ".ds-seal{display:inline-grid;gap:2px}.ds-seal i{display:grid;place-items:center;width:39px;height:39px;border-radius:5px;background:#fff;color:#2f342c;font:700 27px/1 \"Kaisei Tokumin\",serif}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Tea Set",
+    "overview": "The page follows the look of chawanset.com, a stoneware matcha set: the user chose it. One screen is split from top to bottom into two flat fields. Courses are looked for on pale sage, and the student's week lies on dark moss. Colour is kept for the courses themselves, so a few glazed blocks are the brightest things on the page.\n\nOnly the palette, the type and the split are taken from that site. Its name, logo, pictures and wording are not.",
+    "keyCharacteristics": [
+      "Two flat fields with a straight edge between them",
+      "Two very large figures: the credit total and the number of results",
+      "Hairlines between rows, and no cards",
+      "Serif characters in small seals"
+    ],
+    "rules": [
+      {
+        "name": "The One Job Rule",
+        "body": "Matcha, white blocks and ember never appear as decoration. If a block is white, the student is trying it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Quiet Clay Rule",
+        "body": "Everything that is not a course stays near grey. A new colour needs a meaning first.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Figures Rule",
+        "body": "Only the credit total and the number of results are ever set very large.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "Do set dark ink (#151712) on every glaze.",
+      "Do use the same glaze for a course in the timetable, the bar and the list.",
+      "Do say in words what a colour says: 衝堂, 已滿, 志願 1.",
+      "Do keep motion at 0.6s or less, for a change of state only, and off for those who ask for less."
+    ],
+    "donts": [
+      "Don't draw grid lines or white cells in the empty timetable. The user asked for it not to look like Excel.",
+      "Don't put a small map or picture in the results. The user had it removed.",
+      "Don't give a wish a hue near matcha (about 118) or ember (about 33).",
+      "Don't add cards, a third field, or gradients.",
+      "Don't load fonts or anything else from other sites. The page works offline."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "c51fab2d3a655448b26636c5e3e9e885d7b5a7b9dc367dcbbcf3989fbfe55511"
+  }
+}

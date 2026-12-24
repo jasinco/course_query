@@ -1,10 +1,9 @@
 import {createEffect, onSettled, Show} from 'solid-js';
 import {Board} from './components/Board';
 import {Details} from './components/Details';
-import {Find} from './components/Find';
+import {Find, Mark, Top} from './components/Find';
 import {ImportDialog} from './components/ImportDialog';
 import {Modal} from './components/parts';
-import {SharedWeek} from './components/Week';
 import {catalog, found} from './catalog';
 import {framed, importFile, openImport, setFramed, syllabus} from './dialogs';
 import {HEAD} from './import';
@@ -18,7 +17,7 @@ import {message, setMessage} from './toast';
 function SchoolSite() {
   return <Modal id="site" labelledby="sname" open={!!framed()} onClose={() => setFramed(null)}>
     <Show when={framed()}>{c => <>
-      <header><h3 id="sname">{`${c().name} ${c().code}`}</h3><p>課號已填好，按「查詢」，再按表格最右邊的「⋯」（看不到就往右捲）</p>
+      <header class="band"><h3 id="sname">{`${c().name} ${c().code}`}</h3><p>課號已填好，按「查詢」，再按表格最右邊的「⋯」（看不到就往右捲）</p>
         <a class="link" id="sout" target="_blank" rel="noopener" href={syllabus(c())}>在新分頁開啟</a><button type="button" class="link" data-act="shut" onClick={() => setFramed(null)}>關閉</button></header>
       <iframe title="臺科大課程查詢系統" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals" src={syllabus(c())} />
     </>}</Show>
@@ -56,7 +55,7 @@ function Planner() {
       if ((e.target as Element).id !== 'ptext' && HEAD.test(text)) { e.preventDefault(); openImport(text); }
     }, {signal});
     addEventListener('keydown', e => {
-      if (e.key !== '/' || /INPUT|SELECT/.test((e.target as Element).tagName) || document.querySelector('dialog[open]')) return;
+      if (e.key !== '/' || (e.target as Element).tagName === 'INPUT' || document.querySelector('dialog[open],:popover-open')) return;
       e.preventDefault();
       setView('find');
       requestAnimationFrame(() => { const q = document.getElementById('q') as HTMLInputElement; q.focus(); q.select(); });
@@ -65,11 +64,11 @@ function Planner() {
   });
 
   return <>
-    <SharedWeek />
     <nav id="tabs" aria-label="檢視">
       <Tab view="find" text="找課" />
       <Tab view="board" text="我的課表" count={planned().length ? `（${planned().length}）` : ''} />
     </nav>
+    <Top />
     <Find />
     <Board />
     <Details />
@@ -80,6 +79,6 @@ function Planner() {
 }
 
 export function App() {
-  return <Show when={found} fallback={<main id="find"><header id="top"><h1>臺科大課程查詢</h1>
-    <p id="src">找不到 courses.js。請先在這個資料夾執行 go run ../.. -download，再重新整理。</p></header></main>}><Planner /></Show>;
+  return <Show when={found} fallback={<><header id="top"><h1><Mark />臺科大課程查詢</h1></header>
+    <main id="find"><p id="missing">找不到 courses.js。請先在這個資料夾執行 go run ../.. -download，再重新整理。</p></main></>}><Planner /></Show>;
 }

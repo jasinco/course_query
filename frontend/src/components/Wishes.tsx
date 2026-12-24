@@ -1,6 +1,6 @@
 import {createEffect, createSignal, For, onSettled} from 'solid-js';
 import {nameOf} from '../catalog';
-import {hue, place, plan, rankOf} from '../plan';
+import {glaze, place, plan, rankOf} from '../plan';
 import {Line} from './Board';
 
 /** A row of the ranking that is being dragged: from and to are places from 0, by is how far it has moved. */
@@ -86,7 +86,7 @@ export function Wishes() {
     <For each={plan().wish}>{(code, i) => <Line code={code} class={{lift: lift()?.from === i()}} shift={shift(i())} before={<>
       <button type="button" class="grip" data-act="grip" data-code={code} title="拖曳調整順序，或按 ↑ ↓ 鍵" aria-label={`志願 ${i() + 1} ${nameOf(code)}，按上下鍵調整順序`} onPointerDown={e => start(e, code)} onKeyDown={e => step(e, code)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" /></svg></button>
-      <i class="hue" style={{'--h': hue(code)}}>{at(i()) + 1}</i>
+      <i class="glaze hue num" style={glaze(code)}>{at(i()) + 1}</i>
     </>} />}</For>
   </ol>;
 }

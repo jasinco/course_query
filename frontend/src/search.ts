@@ -7,7 +7,9 @@ export interface Filters {
   q: string; level: string; dept: string; year: string;
   /** Only the department's own courses, in the list of one class. */
   own: boolean;
-  dim: string; req: string; sort: string; seats: boolean; fit: boolean; open: boolean;
+  /** The letters of the dimensions to list, such as BD, or '*' for all of them. */
+  dim: string;
+  req: string; sort: string; seats: boolean; fit: boolean; open: boolean;
   /** Only courses with all their periods among slots. */
   within: boolean;
   tags: string[]; slots: Slot[];
@@ -26,8 +28,8 @@ export const [free, setFree] = createSignal(false);
 export function rewind() {
   setShown(PAGE);
   requestAnimationFrame(() => {
-    const list = document.getElementById('find'), form = document.getElementById('filters');
-    if (list && form) list.scrollTop = Math.min(list.scrollTop, form.offsetTop);
+    const list = document.getElementById('find');
+    if (list) list.scrollTop = 0;
   });
 }
 export function narrow(next: Partial<Filters>) {
@@ -38,6 +40,20 @@ export function narrow(next: Partial<Filters>) {
 export const pickLevel = (level: string) => narrow({level, ...(level === 'gr' && {year: ''})});
 export const pickYear = (year: string) => narrow({year, ...(filters.level === 'gr' && {level: 'ug'})});
 export const otherLevel = () => filters.level === 'ug' ? 'gr' : 'ug';
+const inDim = (c: Course, dim: string) => !!c.dim && (dim === '*' || dim.includes(c.dim));
+/** How many courses of a level, or of both, a department or some dimensions have. */
+export const countOf = (key: 'dept' | 'dim', value: string, level: string) =>
+  catalog().courses.filter(c => (key === 'dim' ? inDim(c, value) : c.dept === value) && (!level || c.level === level)).length;
+/** What has no courses of the chosen level brings the other level with it. */
+export const pickGroup = (key: 'dept' | 'dim', value: string) => {
+  if (value && filters.level && !countOf(key, value, filters.level)) pickLevel(otherLevel());
+  narrow({[key]: value});
+};
+/** Adds or removes one dimension. '' and '*' take the place of all the others. */
+export const flipDim = (dim: string) => {
+  const now = filters.dim === '*' ? '' : filters.dim;
+  pickGroup('dim', !dim || dim === '*' ? dim : now.includes(dim) ? now.replace(dim, '') : [...now, dim].sort().join(''));
+};
 export const resetFilters = (keep: Partial<Filters> = {}) => narrow({...noFilters(), sort: filters.sort, ...keep});
 export const anyFilter = () => {
   const none = noFilters();
@@ -57,7 +73,7 @@ export function checkFilters() {
     f.level = or(['ug', 'gr'].includes(f.level), f.level);
     f.dept = or(f.dept in depts, f.dept);
     f.year = or(LIVE && /^[1-4]$/.test(f.year), f.year);
-    f.dim = or(f.dim === '*' || courses.some(c => c.dim === f.dim), f.dim);
+    f.dim = f.dim === '*' ? '*' : [...f.dim].filter(d => courses.some(c => c.dim === d)).join('');
     f.req = or(['必', '選'].includes(f.req), f.req);
     f.sort = or(f.sort in ORDER, f.sort);
     f.tags = f.tags.filter(t => tags.includes(t));
@@ -88,7 +104,7 @@ function rank(c: Course, words: string[]) {
 const ORDER: Record<string, (a: Course, b: Course) => number> = {
   left: (a, b) => b.left - a.left, hot: (a, b) => b.enrolled - a.enrolled, time: (a, b) => a.first - b.first, credit: (a, b) => b.credit - a.credit,
 };
-/** The server's GET /api/courses gives the same courses in the same order. */
+/** The server's GET /api/courses gives the same courses in the same order, but takes only one dimension. */
 function search(level: string): Course[] {
   const {dept, dim, req, own, seats, open, within} = filters, tags = [...filters.tags], slots = new Set(filters.slots);
   const listed = activeClass()?.codes, words = fold(filters.q).split(' ').filter(Boolean), by = ORDER[filters.sort];
@@ -96,7 +112,7 @@ function search(level: string): Course[] {
   const hits: [number, Course][] = [];
   for (const c of catalog().courses) {
     if (listed ? !listed.has(c.code) || own && c.dept !== dept : level && c.level !== level || dept && c.dept !== dept) continue;
-    if (dim && (dim === '*' ? !c.dim : c.dim !== dim)) continue;
+    if (dim && !inDim(c, dim)) continue;
     if (req && c.req !== req || seats && c.left <= 0 || open && c.closed) continue;
     if (tags.some(t => !c.tags.includes(t))) continue;
     if (fit && !inPlan(c.code) && c.slots.some(s => mine.has(s)) && !joins(c)) continue;

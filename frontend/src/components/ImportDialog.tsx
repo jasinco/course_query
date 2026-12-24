@@ -10,8 +10,7 @@ export function ImportDialog() {
     if (importError()) return importError();
     return codes.length ? `讀到 ${codes.length} ${kind === '志願序' ? '個志願' : '門課'}${term ? `，${term} 學期` : ''}` : importText().trim() ? '沒有讀到課號' : '';
   };
-  return <Modal id="paste" labelledby="ptitle" open={importing()} onClose={() => setImporting(false)}><div>
-    <h3 id="ptitle">匯入選課清單</h3>
+  return <Modal id="paste" labelledby="ptitle" open={importing()} onClose={() => setImporting(false)}><div class="band"><h3 id="ptitle">匯入選課清單</h3></div><div class="body">
     <p>從學校選課系統的這兩頁帶入資料，一次一頁，先後都可以：</p>
     <ul><li><b>選課清單</b>：把你的所有課程加入課表</li><li><b>初選登記選課</b>：加入登記的志願，並照學校的順序排好</li></ul>
     <p>兩頁都匯入後，只出現在選課清單的課會列為必修課，不用排志願。匯入只會加入課程，不會移除課表裡原有的課。</p>

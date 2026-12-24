@@ -7,6 +7,7 @@ import {resetFilters} from '../search';
 import {call, grades, hour, setGrades, setToken, token, type Grades} from '../server';
 import {setView} from '../storage';
 import {conflict, Lines, Modal, Syllabus} from './parts';
+import {Week} from './Week';
 
 const SCORES = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D', 'E', 'X'];
 
@@ -76,8 +77,9 @@ function Info(props: {course: Course}) {
   };
   const Fact = (p: {name: string; when?: unknown; children: Element}) => <Show when={p.when === undefined || p.when}><dt>{p.name}</dt><dd>{p.children}</dd></Show>;
   return <div id="info">
-    <h3 id="dname">{c().name}</h3><p class="meta">{`${code()}　${c().teacher || '教師未定'}　${deptName(c().dept)}`}</p>
-    <Show when={trouble()}>{t => <p class={t().class}>{t().text}</p>}</Show>
+    <div class="band"><div><h3 id="dname">{c().name}</h3><p class="meta num">{`${code()}　${c().teacher || '教師未定'}　${deptName(c().dept)}`}</p>
+      <Show when={trouble()}>{t => <p class={t().class}>{t().text}</p>}</Show></div>
+      <Week course={c()} warn={trouble()?.class === 'warn'} /></div>
     <dl class="num">
       <Fact name="時間"><Show when={c().runs.length} fallback="未定"><Lines of={c().runs.map(r => `${say(r)} 節，${clock(r)}`)} /></Show></Fact>
       <Fact name="教室" when={c().room.length}>{c().room.join('、')}</Fact>
