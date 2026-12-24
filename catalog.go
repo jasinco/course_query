@@ -56,6 +56,23 @@ type Catalog struct {
 	Courses  []*Course         `json:"courses,omitempty"`
 }
 
+// label sets the tags from the notes. Saved courses need it too, because they may have the tags of an older version.
+func (c *Catalog) label() {
+	c.Tags = nil
+	for _, t := range tags {
+		c.Tags = append(c.Tags, t.name)
+	}
+	for _, course := range c.Courses {
+		note := strings.Join(course.Note, "／")
+		course.Tags = nil
+		for _, t := range tags {
+			if slices.ContainsFunc(t.notes, func(s string) bool { return strings.Contains(note, s) }) {
+				course.Tags = append(course.Tags, t.name)
+			}
+		}
+	}
+}
+
 // script writes the catalog as courses.js. live tells the page that a server can refresh it.
 func (c *Catalog) script(live bool) ([]byte, error) {
 	head := *c
@@ -78,7 +95,11 @@ func (c *Catalog) script(live bool) ([]byte, error) {
 	}
 	b.WriteString("\n];\n")
 	if live {
-		b.WriteString("window.CATALOG.live=true;\n")
+		classes, err := json.Marshal(c.classDepts())
+		if err != nil {
+			return nil, err
+		}
+		fmt.Fprintf(&b, "window.CATALOG.live=true;\nwindow.CATALOG.classes=%s;\n", classes)
 	}
 	return b.Bytes(), nil
 }
@@ -197,9 +218,7 @@ func fetch(semester string) (*Catalog, error) {
 		return nil, err
 	}
 	c := &Catalog{AsOf: time.Now().Format(time.RFC3339), Semester: semester, Depts: map[string]string{}, Courses: courses}
-	for _, t := range tags {
-		c.Tags = append(c.Tags, t.name)
-	}
+	c.label()
 	for _, course := range courses {
 		c.Depts[course.Code[:2]] = depts[course.Code[:2]]
 	}
@@ -301,11 +320,6 @@ func newCourse(code string, r row) (*Course, error) {
 	for part := range strings.SplitSeq(note, "／") {
 		if part = strings.TrimSpace(part); part != "" {
 			c.Note = append(c.Note, part)
-		}
-	}
-	for _, t := range tags {
-		if strings.Contains(note, t.needle) {
-			c.Tags = append(c.Tags, t.name)
 		}
 	}
 	c.Closed = strings.Contains(note, "遴選不開放選修") || strings.Contains(note, "不開放電腦選課")

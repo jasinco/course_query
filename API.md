@@ -31,6 +31,7 @@ A downloaded release starts with `./course-query -open=false` instead.
 | `GET /api/courses/{code}` | One course |
 | `GET /api/plan` | The timetable, its credits, clashes and backups |
 | `PUT /api/plan` | Replace the timetable |
+| `POST /api/classes/{dept}/{year}` | The courses that the school lists for one class |
 | `POST /api/refresh` | Download new data from the school |
 | `GET /api/catalog` | Every course at once (about 600 KB); prefer the search |
 
@@ -77,7 +78,7 @@ Text fields and lists that are empty are left out, except `clashes`. A missing n
 | `lecture`, `lab` | Hours per week |
 | `foreign` | International students among those enrolled |
 | `slots` | Periods. Missing means that no time is set |
-| `room`, `note`, `tags` | Classrooms, notes, and labels such as `EMI` |
+| `room`, `note`, `tags` | Classrooms, notes, and labels such as `PBL` |
 | `closed` | `true` if students cannot register for it themselves |
 | `level` | `ug` undergraduate or `gr` graduate |
 | `planned`, `wish` | Whether it is in the timetable, and its rank there if it is a ranked choice |
@@ -96,7 +97,7 @@ All parameters are optional and combine with AND. An unknown parameter or value 
 | `dim` | `A` to `F`, or `any` for every general education course |
 | `req` | `必` or `選` |
 | `credit` | A number |
-| `tag` | `英語授課`, `EMI`, `PBL`, `創新教學` or `業界師資`. Repeat it to require several |
+| `tag` | `英語授課` (EMI courses included), `PBL`, `創新教學` or `業界師資`. Repeat it to require several |
 | `slots` | Periods separated by commas. Finds courses that meet in any of them |
 | `within` | `true`: with `slots`, only courses that meet at no other time |
 | `seats` | `true`: only courses with places left |
@@ -123,6 +124,7 @@ The answer is `{"semester", "asof", "total", "offset", "courses": [...]}`. `tota
   "rev": 7,
   "courses": ["CS1006302", "CC1257305", "CC1257312"],
   "wishes": ["CC1257312", "CC1257305"],
+  "required": ["CS1006302"],
   "summary": {
     "credits": 6,
     "taken": ["CS1006302", "CC1257312"],
@@ -136,6 +138,7 @@ The answer is `{"semester", "asof", "total", "offset", "courses": [...]}`. `tota
 
 - `courses` holds every course in the timetable.
 - `wishes` holds those that are ranked choices (志願序), first choice first. Each must also be in `courses`. The rest are settled.
+- `required` holds the settled ones that are required classes, which the school has already given the user. **Do not rank or remove them** unless the user asks for it. It is empty until the user has imported both of the school's lists.
 - Two ranked choices at the same time are alternatives, in case the first is not won in the lottery. They are **not** a clash, so do not "fix" them.
 - `summary` assumes that every first choice comes through. A ranked choice that overlaps a settled course or an earlier choice, or is another section of it, is a backup and earns no credits.
 - `clashes` lists real conflicts as `{"codes": [a, b], "slots": [...]}`.
@@ -144,7 +147,7 @@ The answer is `{"semester", "asof", "total", "offset", "courses": [...]}`. `tota
 
 ## Change it: `PUT /api/plan`
 
-Send `semester`, `rev`, `courses` and `wishes`, all four. This replaces the whole timetable, so start from what `GET` returned. Other fields are ignored, so its answer can be edited and sent back as it is.
+Send `semester`, `rev`, `courses` and `wishes`, all four. This replaces the whole timetable, so start from what `GET` returned. If `required` is left out, it stays as it was. Other fields are ignored, so its answer can be edited and sent back as it is.
 
 ```sh
 # Add a course
@@ -158,11 +161,29 @@ The answer is the new timetable, in the form above. **Check `summary.clashes` an
 | Status | Meaning |
 |---|---|
 | 200 | Saved. `rev` went up by one, or stayed the same if nothing changed |
-| 400 | Something is missing, repeated or malformed, a wish is not in `courses`, or the semester is not the current one |
+| 400 | Something is missing, repeated or malformed, a wish or required class is not in `courses`, a required class is ranked, or the semester is not the current one |
 | 409 | The timetable changed since your `rev`. `plan` in the answer is the current one: apply the change to it and send it again |
 | 415 | The `Content-Type` is not `application/json` |
 
 An open page shows the change within about 3 seconds.
+
+## Courses for one year: `POST /api/classes/{dept}/{year}`
+
+The code of a course does not tell which year it is for. This does: `POST /api/classes/CS/1` returns what the school lists for first-year students of CS (資訊工程系), in the four-year programme. The body is empty.
+
+```json
+{
+  "semester": "1152", "dept": "CS", "year": "1", "asof": "2026-12-24T20:15:00+08:00",
+  "courses": ["CC1257305", "CS1006302", "CS3005302"],
+  "others": ["體育必修課程", "通識必修（一）"]
+}
+```
+
+- `courses` holds codes, also of courses that other departments offer. For the department's own courses only, keep the codes that start with `dept`. A few may be missing from this semester's data.
+- `others` holds what the school lists by name only.
+- Being listed does not make a course required: see its `req`.
+
+The first request for a class each day goes to the school and can take 10 seconds or more. Later ones are answered from the local copy. At most 20 classes can be looked up in a day, so **ask only for the class you need**. The answer is 429 with `until` when it is too soon, and 404 for a department or year without classes.
 
 ## New data: `POST /api/refresh`
 
@@ -191,7 +212,7 @@ Downloads are at least 10 minutes apart. After failures the wait grows to at mos
 
 `semester` is the school year and the semester: `1152` is year 115, semester 2, and `H` is summer. `nextRefresh` is `null` if a refresh is allowed now.
 
-`files` are the JSON files behind the API. They can be read while the program is not running: the first has the form of `GET /api/catalog`, the second holds `semester`, `rev`, `courses` and `wishes`. Change the timetable through the API and not in the file, or an open page may miss it.
+`files` are the JSON files behind the API. They can be read while the program is not running: the first has the form of `GET /api/catalog`, the second holds `semester`, `rev`, `courses`, `wishes` and `required`. Change the timetable through the API and not in the file, or an open page may miss it.
 
 ## Access
 

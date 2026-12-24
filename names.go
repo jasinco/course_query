@@ -1,12 +1,14 @@
 package main
 
-// tags are the filters shown in the page, each with the text to look for in 備註.
-var tags = []struct{ name, needle string }{
-	{"英語授課", "英語授課"},
-	{"EMI", "EMI課程"},
-	{"PBL", "PBL課程"},
-	{"創新教學", "創新教學課程"},
-	{"業界師資", "業界師資協同教學"},
+// tags are the filters shown in the page, each with the texts in 備註 that it stands for.
+var tags = []struct {
+	name  string
+	notes []string
+}{
+	{"英語授課", []string{"英語授課", "EMI課程"}},
+	{"PBL", []string{"PBL課程"}},
+	{"創新教學", []string{"創新教學課程"}},
+	{"業界師資", []string{"業界師資協同教學"}},
 }
 
 // depts names the first two characters of a course code: 課程系所代碼表, NTUST Office of Academic Affairs, 2025-09-12.
@@ -72,4 +74,59 @@ var depts = map[string]string{
 	"TX": "材料科學與工程系",
 	"VE": "數位學習與教育研究所",
 	"ZA": "校際課程（AI 聯盟）",
+}
+
+// colleges gives the school's number for the college (學院) of each department: its course search, 2026-12-24.
+// The search lists GD under both 0 and 1, and 1 has its classes.
+var colleges = map[string]string{
+	"AC": "1",
+	"AD": "4",
+	"AE": "1",
+	"AI": "7",
+	"AS": "7",
+	"AT": "0",
+	"BA": "3",
+	"BB": "0",
+	"BE": "0",
+	"CD": "4",
+	"CE": "1",
+	"CH": "1",
+	"CI": "0",
+	"CS": "2",
+	"CT": "1",
+	"CX": "0",
+	"DT": "4",
+	"DX": "4",
+	"EC": "2",
+	"EE": "2",
+	"EN": "0",
+	"EO": "2",
+	"ES": "7",
+	"ET": "2",
+	"FB": "3",
+	"FL": "5",
+	"FN": "3",
+	"GD": "1",
+	"GX": "1",
+	"HC": "0",
+	"IB": "0",
+	"IC": "2",
+	"IM": "3",
+	"IS": "1",
+	"MA": "3",
+	"MB": "3",
+	"ME": "1",
+	"MG": "3",
+	"MI": "3",
+	"PA": "0",
+	"RD": "1",
+	"RS": "1",
+	"SD": "1",
+	"SG": "3",
+	"SI": "7",
+	"TB": "3",
+	"TE": "1",
+	"TM": "3",
+	"TX": "1",
+	"VE": "5",
 }

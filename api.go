@@ -129,6 +129,7 @@ func (s *store) handler() http.Handler {
 	mux.HandleFunc("GET /api/plan", s.getPlan)
 	mux.HandleFunc("PUT /api/plan", s.putPlan)
 	mux.HandleFunc("POST /api/refresh", s.postRefresh)
+	mux.HandleFunc("POST /api/classes/{dept}/{year}", s.postClass)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusNotFound, fmt.Errorf("no %s %s; see GET /api", r.Method, r.URL.Path))
 	})
@@ -214,6 +215,7 @@ func (s *store) putPlan(w http.ResponseWriter, r *http.Request) {
 		Semester        *string
 		Rev             *int
 		Courses, Wishes *[]string
+		Required        []string // may be left out
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		refuse(w, http.StatusBadRequest, fmt.Errorf("unreadable JSON: %w", err))
@@ -223,7 +225,7 @@ func (s *store) putPlan(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, errors.New("semester, rev, courses and wishes are all required"))
 		return
 	}
-	next := &Plan{*body.Semester, *body.Rev, *body.Courses, *body.Wishes}
+	next := &Plan{Semester: *body.Semester, Rev: *body.Rev, Courses: *body.Courses, Wishes: *body.Wishes, Required: body.Required}
 	c := s.current.Load()
 	if next.Semester != c.Semester {
 		refuse(w, http.StatusBadRequest, fmt.Errorf("the current semester is %s, not %s", c.Semester, next.Semester))
@@ -244,19 +246,25 @@ func (s *store) putPlan(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// notNow reports that the school's site could not be asked. until lets the page say when to try again, and keeps it
+// quiet until then.
+func (s *store) notNow(w http.ResponseWriter, err error) {
+	var early *tooSoon
+	code, until := http.StatusBadGateway, time.Time{}
+	if errors.As(err, &early) {
+		code, until = http.StatusTooManyRequests, early.until
+	} else {
+		s.busy.Lock()
+		until = s.throttle.Until
+		s.busy.Unlock()
+	}
+	reply(w, code, map[string]string{"error": err.Error(), "until": until.Format(time.RFC3339)})
+}
+
 func (s *store) postRefresh(w http.ResponseWriter, _ *http.Request) {
 	if _, err := s.refresh(); err != nil {
-		var early *tooSoon
-		code := http.StatusBadGateway
-		if errors.As(err, &early) {
-			code = http.StatusTooManyRequests
-		}
 		log.Printf("No refresh: %v", err)
-		s.busy.Lock()
-		until := s.throttle.Until
-		s.busy.Unlock()
-		// until lets the page say when to try again, and keeps it quiet until then.
-		reply(w, code, map[string]string{"error": err.Error(), "until": until.Format(time.RFC3339)})
+		s.notNow(w, err)
 		return
 	}
 	now, err := s.status()

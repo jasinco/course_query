@@ -128,3 +128,21 @@ func TestFetchStopsAtTheFirstRefusal(t *testing.T) {
 		t.Errorf("%d requests, error %v", requests, err)
 	}
 }
+
+func TestLabel(t *testing.T) {
+	c := &Catalog{Tags: []string{"英語授課", "EMI"}, Courses: []*Course{
+		{Note: []string{"限50人", "EMI課程"}, Tags: []string{"EMI"}},
+		{Note: []string{"EMI課程", "英語授課", "PBL課程"}, Tags: []string{"英語授課", "EMI", "PBL"}},
+		{Note: []string{"英語授課"}},
+		{Note: []string{"限50人"}, Tags: []string{"EMI"}},
+	}}
+	c.label()
+	if want := []string{"英語授課", "PBL", "創新教學", "業界師資"}; !reflect.DeepEqual(c.Tags, want) {
+		t.Errorf("filters %v", c.Tags)
+	}
+	for i, want := range [][]string{{"英語授課"}, {"英語授課", "PBL"}, {"英語授課"}, nil} {
+		if got := c.Courses[i].Tags; !reflect.DeepEqual(got, want) {
+			t.Errorf("course %d: %v, want %v", i, got, want)
+		}
+	}
+}

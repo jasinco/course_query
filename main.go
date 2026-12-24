@@ -22,6 +22,7 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 //go:embed index.html
@@ -64,6 +65,9 @@ type store struct {
 	throttle *throttle
 	plans    planFiles
 	current  atomic.Pointer[Catalog]
+
+	classes   sync.Mutex // held while a class list is looked up
+	lastClass time.Time  // when the school was last asked for one
 }
 
 func newStore(semester string) (*store, error) {
@@ -91,6 +95,7 @@ func newStore(semester string) (*store, error) {
 	if b, err := os.ReadFile(s.path); err == nil {
 		c := new(Catalog)
 		if json.Unmarshal(b, c) == nil && len(c.Courses) > 0 {
+			c.label()
 			s.current.Store(c)
 		}
 	}

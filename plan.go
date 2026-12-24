@@ -12,12 +12,13 @@ import (
 )
 
 // Plan is the timetable for one semester. Wishes are the courses that are ranked choices, first choice first;
-// every other course is settled.
+// every other course is settled. Required are the settled ones that the school has already given the student.
 type Plan struct {
 	Semester string   `json:"semester"`
 	Rev      int      `json:"rev"` // goes up with every change; 0 means nothing has been saved
 	Courses  []string `json:"courses"`
 	Wishes   []string `json:"wishes"`
+	Required []string `json:"required"` // nil in a change means as before
 }
 
 const maxCourses = 200
@@ -42,6 +43,17 @@ func (p *Plan) check() error {
 			return fmt.Errorf("%s is listed twice in wishes", code)
 		}
 	}
+	for i, code := range p.Required {
+		if !slices.Contains(p.Courses, code) {
+			return fmt.Errorf("%s is in required but not in courses", code)
+		}
+		if slices.Contains(p.Wishes, code) {
+			return fmt.Errorf("%s is in both required and wishes", code)
+		}
+		if slices.Contains(p.Required[:i], code) {
+			return fmt.Errorf("%s is listed twice in required", code)
+		}
+	}
 	return nil
 }
 
@@ -62,7 +74,7 @@ func (f *planFiles) load(semester string) (*Plan, error) {
 }
 
 func (f *planFiles) read(semester string) (*Plan, error) {
-	p := &Plan{Semester: semester, Courses: []string{}, Wishes: []string{}}
+	p := &Plan{Semester: semester, Courses: []string{}, Wishes: []string{}, Required: []string{}}
 	b, err := os.ReadFile(f.path(semester))
 	if errors.Is(err, fs.ErrNotExist) {
 		return p, nil
@@ -98,10 +110,22 @@ func (f *planFiles) save(next *Plan) (*Plan, error) {
 	if next.Rev != now.Rev {
 		return now, errStale
 	}
-	if now.Rev > 0 && slices.Equal(next.Courses, now.Courses) && slices.Equal(next.Wishes, now.Wishes) {
+	required := next.Required
+	if required == nil {
+		required = slices.DeleteFunc(slices.Clone(now.Required), func(code string) bool {
+			return !slices.Contains(next.Courses, code) || slices.Contains(next.Wishes, code)
+		})
+	}
+	if now.Rev > 0 && slices.Equal(next.Courses, now.Courses) && slices.Equal(next.Wishes, now.Wishes) && slices.Equal(required, now.Required) {
 		return now, nil
 	}
-	saved := &Plan{Semester: next.Semester, Rev: now.Rev + 1, Courses: append([]string{}, next.Courses...), Wishes: append([]string{}, next.Wishes...)}
+	saved := &Plan{
+		Semester: next.Semester,
+		Rev:      now.Rev + 1,
+		Courses:  append([]string{}, next.Courses...),
+		Wishes:   append([]string{}, next.Wishes...),
+		Required: append([]string{}, required...),
+	}
 	b, err := json.MarshalIndent(saved, "", "  ")
 	if err != nil {
 		return nil, err

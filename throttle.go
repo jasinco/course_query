@@ -12,6 +12,8 @@ import (
 const (
 	minGap = 10 * time.Minute // between any two downloads
 	maxGap = 6 * time.Hour    // the longest wait after repeated failures
+
+	maxSmall = 20 // small requests in one day
 )
 
 // throttle limits how often the school's site is contacted. It lives in a file, so restarting the program or
@@ -20,6 +22,8 @@ type throttle struct {
 	path     string
 	Until    time.Time `json:"until"`
 	Failures int       `json:"failures"`
+	Day      string    `json:"day,omitempty"`   // that Small is for
+	Small    int       `json:"small,omitempty"` // small requests sent on that day
 }
 
 func loadThrottle(dir string) *throttle {
@@ -59,6 +63,34 @@ func (t *throttle) run(download func() (*Catalog, error)) (*Catalog, error) {
 		t.Until = time.Now().Add(minGap)
 	}
 	return c, errors.Join(err, t.save())
+}
+
+// small runs one small request. It need not wait for the next download, but it does wait after a failure, and only
+// so many are sent in a day.
+func (t *throttle) small(request func() error) error {
+	now := time.Now()
+	if t.Failures > 0 && now.Before(t.Until) && t.Until.Sub(now) <= maxGap {
+		return &tooSoon{t.Until}
+	}
+	if day := now.Format(time.DateOnly); day != t.Day {
+		t.Day, t.Small = day, 0
+	}
+	if t.Small >= maxSmall {
+		y, m, d := now.Date()
+		return &tooSoon{time.Date(y, m, d+1, 0, 0, 0, 0, now.Location())}
+	}
+	t.Small++
+	if err := t.save(); err != nil {
+		return fmt.Errorf("cannot keep track of requests: %w", err)
+	}
+	err := request()
+	if err != nil {
+		t.Failures++
+		t.Until = time.Now().Add(backoff(t.Failures, err))
+	} else {
+		t.Failures = 0
+	}
+	return errors.Join(err, t.save())
 }
 
 // backoff doubles the wait with each failure in a row. A longer wait asked for by the site wins, up to maxGap.

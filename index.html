@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>臺科大課程查詢</title>
-<meta name="claude:search" content="An unofficial course finder and timetable planner for one semester at Taiwan Tech (NTUST), in Traditional Chinese. Search by course, teacher, code or note, filter by department, dimension, credits, language and free seats, import a saved course list, and paint empty periods on a weekly grid to find courses that fit. Added courses appear as coloured blocks on a blue timetable with credit totals and clash warnings. Also known as a course catalogue, class search or schedule builder.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%232340d6' d='M8 2.6C14 1.8 20 2 24.6 2.5c3.8.5 5.1 2.5 5.2 5.9.3 5.4.2 10.6-.1 15.3-.3 3.8-2.1 5.7-5.7 6-5.4.5-10.8.4-15.9 0-3.6-.3-5.6-2.1-5.8-5.7C1.9 18.6 2 13.4 2.3 8.2 2.5 4.8 4.5 3 8 2.6Z'/%3E%3Cg stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath fill='%23ffd43b' stroke='%23ffd43b' d='m6.3 7 4.6-.2.2 9.8-4.6.2Z'/%3E%3Cpath fill='%23fff' stroke='%23fff' d='m6.6 20.7 4.5-.1.1 4.3-4.5.1Z'/%3E%3Cpath fill='%23ff9d85' stroke='%23ff9d85' d='m13.8 12.7 4.5-.2.2 12.2-4.5.2Z'/%3E%3Cpath fill='%237ce0b8' stroke='%237ce0b8' d='m21.1 6.8 4.5.1.1 8-4.5.1Z'/%3E%3C/g%3E%3C/svg%3E">
+<meta name="claude:search" content="An unofficial course finder and timetable planner for one semester at Taiwan Tech (NTUST), in Traditional Chinese. Search by course, teacher, code or note, filter by department, dimension, language and free seats, import a saved course list, and paint empty periods on a weekly grid to find courses that fit. Added courses appear as coloured blocks on a blue timetable with credit totals and clash warnings. Also known as a course catalogue, class search or schedule builder.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
 <style>
@@ -40,6 +41,7 @@ h1{font-size:clamp(30px,4vw,40px);line-height:1.05;font-weight:800;letter-spacin
 #filters{margin-top:20px;display:grid;gap:12px}
 #q{width:100%;height:54px;padding:0 16px;font-size:18px;border:2px solid var(--ink);border-radius:8px;background:var(--bg)}
 #q::placeholder{color:var(--soft);opacity:1}
+#classnote{font-size:14px;margin-top:8px}#classnote:empty{display:none}#ownchip{width:fit-content;margin-top:8px}
 .selects{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
 select{height:44px;width:100%;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--fill);text-overflow:ellipsis}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -99,15 +101,22 @@ a.link{display:inline-grid;align-items:center;text-decoration:none}
 #grid.free .k{opacity:.4;pointer-events:none}
 .ghost{z-index:2;pointer-events:none;border:2px dashed #fff;border-radius:4px;background:rgba(255,255,255,.22)}
 .ghost.clash{border-color:#ffb3aa;background:rgba(201,32,26,.6)}
-#mode{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:12px;font-size:14px;line-height:1.45}
-#free{min-height:44px;padding:0 16px;border:2px solid #fff;border-radius:22px;color:#fff;font-size:15px;font-weight:600}
-#free:hover{background:var(--cell)}#free[aria-pressed=true]{background:#fff;color:#1a2a86}
-#mode p{flex:1 1 220px}
+#show{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;font-weight:600}
+#show::after{content:"";width:40px;height:24px;border-radius:12px;border:2px solid #fff;background:radial-gradient(circle at 10px 50%,#fff 6px,transparent 6.5px)}
+#show[aria-checked=true]::after{background:radial-gradient(circle at 26px 50%,#1a2a86 6px,#fff 6.5px)}
+#edit{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+#edit button{min-height:44px;padding:0 14px;border:2px solid #fff;border-radius:8px;font-weight:600}
+#edit button:hover{background:var(--cell)}
+#edit [data-act=paste]{background:#fff;color:#1a2a86}#edit [data-act=paste]:hover{background:#dfe5ff}
+#freehint{margin-bottom:12px;font-size:14px;line-height:1.45}#freehint:empty{display:none}
 #hint{margin-top:12px;font-size:15px;max-width:60ch}
 #clash{margin-top:12px;background:#fff;color:#b51812;font-weight:600;border-radius:6px;padding:8px 12px}
 #clash button{color:#2340d6;font-weight:600;min-height:44px;text-decoration:underline;text-underline-offset:3px}
 #clash :focus-visible{outline-color:#2340d6}
-#wishes{margin-bottom:20px}#wishes h3{font-size:20px;font-weight:800}#wishes>p{font-size:14px;margin-bottom:8px}
+#plan section{margin-bottom:20px}#plan h3{font-size:20px;font-weight:800;margin-bottom:6px}#plan section p{font-size:14px;margin:-6px 0 8px}
+#plan summary{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;list-style:none}#plan summary::-webkit-details-marker{display:none}#plan summary h3{margin:0}
+#plan summary::after{content:"";width:10px;height:10px;margin:0 8px 0 auto;border:solid #fff;border-width:0 3px 3px 0;rotate:45deg;translate:0 -3px}#plan [open]>summary::after{rotate:225deg;translate:0 3px}
+#plan summary:hover h3{text-decoration:underline;text-underline-offset:3px}#plan summary+p{margin-top:6px}
 #plan #ranked li{grid-template-columns:32px minmax(0,1fr) auto}
 #plan #ranked i{width:32px;border-radius:6px;color:#14161c;font-style:normal;font-weight:800;font-size:18px;display:grid;place-items:center}
 .acts{display:flex;align-items:center;gap:4px 10px}
@@ -117,10 +126,6 @@ a.link{display:inline-grid;align-items:center;text-decoration:none}
 .k em{font-style:normal;font-weight:800;background:#14161c;color:#fff;border-radius:4px;padding:0 4px;margin-inline-end:3px}
 .k.alt{justify-content:center;padding-inline:0;border-left:2px dashed #14161c;border-radius:0 4px 4px 0}
 .k.alt em{background:none;color:inherit;padding:0;margin:0}
-#import{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:16px}
-#import button{min-height:44px;padding:0 16px;border-radius:8px;background:#fff;color:#1a2a86;font-weight:600}
-#import button:hover{background:#dfe5ff}
-#import p{flex:1 1 240px;font-size:14px;line-height:1.45}
 #plan li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,.25)}
 #plan{margin-top:16px}
 #plan i{width:14px;height:32px;border-radius:3px}
@@ -151,7 +156,7 @@ dialog::backdrop{background:rgba(10,12,24,.55)}
 #toast{position:fixed;left:50%;bottom:20px;translate:-50% 0;z-index:9;display:flex;gap:16px;align-items:center;background:#15171c;color:#fff;border:1px solid #4a4e58;border-radius:8px;padding:4px 16px;min-height:48px;max-width:calc(100vw - 24px)}
 #toast button{font-weight:600;text-decoration:underline;min-height:44px;flex:none}
 
-@media(max-width:480px){#plan .acts{grid-column:2/-1}#plan #ranked li,#plan #fixed li{grid-template-columns:auto minmax(0,1fr);gap:4px 12px}#dept{grid-column:1/-1;order:-1}#list li{grid-template-columns:minmax(0,1fr) 44px}#list .add{grid-area:1/2}#list .sy{grid-area:2/2}#list .seat{grid-area:2/1;display:flex;align-items:center;gap:10px;text-align:start}#list .seat strong{font-size:14px}#list .bar{flex:1;margin:0}
+@media(max-width:480px){#plan .acts{grid-column:2/-1}#plan #ranked li,#plan ul li{grid-template-columns:auto minmax(0,1fr);gap:4px 12px}#dept{grid-column:1/-1;order:-1}#list li{grid-template-columns:minmax(0,1fr) 44px}#list .add{grid-area:1/2}#list .sy{grid-area:2/2}#list .seat{grid-area:2/1;display:flex;align-items:center;gap:10px;text-align:start}#list .seat strong{font-size:14px}#list .bar{flex:1;margin:0}
   #grid{--row:40px}#board header{gap:4px 10px}#board h2{font-size:23px}#grid .p span{display:none}#info{padding:18px}#board .k{font-size:13px;padding:3px}}
 @media(min-width:1040px){body{grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(460px,42%,680px)}#tabs{display:none}
   body[data-view] #find,body[data-view] #board{display:block;grid-area:auto}.narrow{display:none}}
@@ -175,10 +180,12 @@ dialog::backdrop{background:rgba(10,12,24,.55)}
     <div class="selects">
       <select id="level" aria-label="學制"><option value="ug">大學部</option><option value="gr">研究所</option><option value="">大學部與研究所</option></select>
       <select id="dept" aria-label="開課單位"><option value="">所有單位</option></select>
+      <select id="year" aria-label="年級"><option value="">年級不限</option><option value="1">一年級</option><option value="2">二年級</option><option value="3">三年級</option><option value="4">四年級</option></select>
       <select id="dim" aria-label="通識向度"><option value="">向度不限</option><option value="*">所有通識向度</option></select>
       <select id="req" aria-label="必選修"><option value="">必修與選修</option><option value="必">必修</option><option value="選">選修</option></select>
-      <select id="credit" aria-label="學分數"><option value="">學分不限</option></select>
     </div>
+    <p id="classnote" role="status"></p>
+    <label class="chip" id="ownchip" title="不列出國文、英文等其他單位開的課" hidden><input type="checkbox" id="own">只看本系開的課</label>
     <div class="chips" id="chips">
       <label class="chip"><input type="checkbox" id="seats">還有名額</label>
       <label class="chip"><input type="checkbox" id="fit">不與課表衝堂</label>
@@ -207,21 +214,22 @@ dialog::backdrop{background:rgba(10,12,24,.55)}
 <aside id="board" aria-label="我的課表">
   <header>
     <h2>我的課表</h2><p id="sum" class="num"></p>
-    <button type="button" class="link" id="copy" data-act="copy">複製清單</button>
-    <button type="button" class="link" id="wipe" data-act="wipe">清空</button>
+    <button type="button" id="show" data-act="show" role="switch" aria-checked="true" hidden>顯示課表</button>
   </header>
-  <div id="mode" hidden><button type="button" id="free" data-act="free" aria-pressed="false">忽略已選的課</button><p id="freehint" role="status"></p></div>
+  <div id="edit" role="group" aria-label="編輯課表">
+    <button type="button" data-act="paste">匯入選課清單</button>
+    <button type="button" id="copy" data-act="copy">複製清單</button>
+    <button type="button" id="wipe" data-act="wipe">清空</button>
+  </div>
+  <p id="freehint" role="status"></p>
   <div id="grid"></div>
   <button type="button" class="link narrow" id="see" data-act="see" hidden></button>
-  <div id="clash" hidden><p id="clashtext" role="status"></p><button type="button" data-act="rank">互為備選，排入志願序</button></div>
-  <p id="hint">按課程旁的＋加入課表。點選或拖曳空格，就只列出那些時段的課；按星期或節次可一次選整排。怕沒抽中，就把備選的課也加進來，再排志願序。</p>
-  <div id="import">
-    <button type="button" data-act="paste">匯入選課清單</button>
-    <p>帶入你在學校選課系統的課表或志願序。資料不會傳到網路上。</p>
-  </div>
+  <div id="clash" hidden><p id="clashtext" role="status"></p><button type="button" id="rank" data-act="rank">互為備選，排入志願序</button></div>
+  <p id="hint">按課程旁的＋加入課表，或用「匯入選課清單」帶入學校選課系統的課表。點選或拖曳空格，就只列出那些時段的課；按星期或節次可一次選整排。怕沒抽中，就把備選的課也加進來，再排志願序。</p>
   <div id="plan">
     <section id="wishes" hidden><h3>登記志願</h3><p>上面的優先。時間重疊或同一門課的志願互為備選，不算衝堂。</p><ol id="ranked"></ol></section>
-    <ul id="fixed"></ul>
+    <section id="required" hidden><details><summary><h3>必修課</h3><span id="mustn" class="num"></span></summary><p>已在學校的選課清單裡，不用排志願。</p><ul id="must"></ul></details></section>
+    <section id="others" hidden><h3>其他課</h3><ul id="fixed"></ul></section>
   </div>
 </aside>
 
@@ -232,9 +240,9 @@ dialog::backdrop{background:rgba(10,12,24,.55)}
 </dialog>
 <dialog id="paste" aria-labelledby="ptitle"><div>
   <h3 id="ptitle">匯入選課清單</h3>
-  <p>從學校選課系統的這兩頁帶入資料，一次一頁，先匯入選課清單：</p>
+  <p>從學校選課系統的這兩頁帶入資料，一次一頁，先後都可以：</p>
   <ul><li><b>選課清單</b>：把你的所有課程加入課表</li><li><b>初選登記選課</b>：加入登記的志願，並照學校的順序排好</li></ul>
-  <p>只會加入課程，不會移除課表裡原有的課。</p>
+  <p>兩頁都匯入後，只出現在選課清單的課會列為必修課，不用排志願。匯入只會加入課程，不會移除課表裡原有的課。</p>
   <section><h4 id="pone">貼上</h4>
     <p id="pwhat">在上面其中一頁按 Firefox 外掛的複製按鈕，貼到這裡，再按「匯入」。也可以自己輸入課號，一行一個。</p>
     <textarea id="ptext" rows="6" spellcheck="false" autocomplete="off" aria-labelledby="pone" aria-describedby="pwhat"></textarea>
@@ -303,8 +311,9 @@ function prepare(c) {
 const deptName = d => DATA.depts[d] || d;
 
 /* ---- state ---- */
-const FILTERS = {q:'', level:'ug', dept:'', dim:'', req:'', credit:'', sort:'', seats:false, fit:false, open:false, within:false, tags:[], slots:[]};
-const S = {...structuredClone(FILTERS), plan:[], wish:[], term:'', view:'find'};   // term: the semester that plan and wish are for, once saved by the server
+const FILTERS = {q:'', level:'ug', dept:'', year:'', own:false, dim:'', req:'', sort:'', seats:false, fit:false, open:false, within:false, tags:[], slots:[]};
+const S = {...structuredClone(FILTERS), plan:[], wish:[], must:[], list:[], seen:false, term:'', view:'find'};
+/* term: the semester that plan, wish and must are for, once saved by the server. list and seen: see take(). */
 const adopt = o => { for (const k in S) if (o && typeof o[k] === typeof S[k] && Array.isArray(o[k]) === Array.isArray(S[k])) S[k] = o[k]; };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 let shown = PAGE, hits = [], undo = null, timer = 0;
@@ -313,7 +322,8 @@ let free = false;
 
 const planned = () => S.plan.map(([code, k]) => ({c: BY.get(code), code, k})).filter(x => x.c);
 const inPlan = code => S.plan.some(p => p[0] === code);
-/* A planned course is either settled or a ranked wish; S.wish holds the codes in order, first choice first. */
+/* A planned course is either settled or a ranked wish; S.wish holds the codes in order, first choice first.
+   S.must holds the settled ones that are required classes: the school has already given them, so they are never ranked. */
 const rankOf = code => S.wish.indexOf(code) + 1;
 const overlap = (a, b) => a.slots.some(s => b.slots.includes(s));
 /* The first seven characters name the course and the last two its section, so they match between sections. */
@@ -346,14 +356,14 @@ function rank(c, terms) {
   return worst;
 }
 function query(level = S.level) {
+  const inClass = cls?.key === classKey() ? cls.codes : null;
   const terms = norm(S.q).split(' ').filter(Boolean), out = [];
   const slots = new Set(S.slots), mine = new Set(S.fit && !free ? planned().flatMap(x => x.c.slots) : []);
   for (const c of ALL) {
-    if (level && c.level !== level) continue;
-    if (S.dept && c.dept !== S.dept) continue;
+    if (inClass ? !inClass.has(c.code) : level && c.level !== level || S.dept && c.dept !== S.dept) continue;
     if (S.dim && (S.dim === '*' ? !c.dim : c.dim !== S.dim)) continue;
     if (S.req && c.req !== S.req) continue;
-    if (S.credit && String(c.credit) !== S.credit) continue;
+    if (inClass && S.own && c.dept !== S.dept) continue;
     if (S.seats && c.left <= 0) continue;
     if (S.open && c.closed) continue;
     if (S.tags.some(t => !c.tags.includes(t))) continue;
@@ -409,8 +419,10 @@ function drawList() {
   $('wider').hidden = !other; $('wider').textContent = `看${S.level === 'ug' ? '研究所' : '大學部'}的 ${fmt(other)} 門`;
   $('more').hidden = hits.length <= shown;
   $('more').textContent = `顯示更多（還有 ${fmt(Math.max(0, hits.length - shown))} 門）`;
-  $('reset').hidden = Object.keys(FILTERS).every(k => k === 'sort' || k === 'within' || String(S[k]) === String(FILTERS[k]));
+  $('reset').hidden = Object.keys(FILTERS).every(k => k === 'sort' || k === 'within' || k === 'own' || String(S[k]) === String(FILTERS[k]));
   $('slotbar').hidden = $('see').hidden = !S.slots.length;
+  $('ownchip').hidden = !cls;
+  if (cls) $('classnote').textContent = `學校排給${cls.name}的課，${S.own ? '只列出本系開的。' : `包括其他單位開的課。${cls.others.length ? `${cls.others.join('、')}沒有逐門列出。` : ''}`}`;
   $('slottext').textContent = runs(S.slots).map(say).join('、');
   $('see').textContent = `看這些時段的 ${fmt(hits.length)} 門課`;
 }
@@ -468,16 +480,16 @@ function drawBoard() {
   }
   $('grid').insertAdjacentHTML('beforeend', html.join(''));
   if (!list.length) free = false;
-  $('mode').hidden = !list.length; $('free').setAttribute('aria-pressed', free); $('grid').classList.toggle('free', free);
+  $('show').hidden = !list.length; $('show').setAttribute('aria-checked', !free); $('grid').classList.toggle('free', free);
   document.querySelectorAll('#grid .k').forEach(e => e.inert = free);
   $('fit').disabled = free;
-  $('freehint').textContent = free ? '點選或拖曳任何時段，有課的也可以。搜尋結果不管衝堂。' : '';
+  $('freehint').textContent = free ? '已選的課暫時忽略：點選或拖曳任何時段，有課的也可以，搜尋結果不管衝堂。' : '';
 
   const {taken, backup} = outcome(), credits = taken.reduce((n, c) => n + c.credit, 0), pairs = [];
   list.forEach((x, i) => list.slice(i + 1).forEach(y => { if (rankOf(x.code) && rankOf(y.code)) return; const s = x.c.slots.filter(t => y.c.slots.includes(t)); const tell = c => x.c.name === y.c.name ? `${c.name} ${c.code}` : c.name; if (s.length) pairs.push(`${tell(x.c)} 與 ${tell(y.c)}（${runs(s).map(say).join('、')}）`); }));
   $('sum').textContent = list.length ? `${taken.length} 門，${credits} 學分${backup.size ? `，備選 ${backup.size} 門` : ''}` : '';
   $('tabn').textContent = list.length ? `（${list.length}）` : '';
-  $('clash').hidden = !pairs.length; $('clashtext').textContent = `衝堂：${pairs.join('；')}`;
+  $('clash').hidden = !pairs.length; $('clashtext').textContent = `衝堂：${pairs.join('；')}`; $('rank').hidden = !unranked(S.plan.map(p => p[0])).length;
   $('copy').hidden = $('wipe').hidden = !S.plan.length; $('hint').hidden = list.length > 2;
   const line = (code, mark, acts) => { const c = BY.get(code), over = backup.get(code);
     return `<li>${mark}${c ? `<button type="button" class="open" data-act="info" data-code="${esc(code)}"><b>${esc(c.name)}</b><span class="num">${esc(code)}　${esc(c.when)}　${c.credit} 學分${over ? `　${rankOf(over.code) ? `志願 ${rankOf(over.code)} 的備選` : `已有${esc(over.name)}`}` : ''}</span></button>` : `<span>${esc(code)} 不在這份課程資料中</span>`}
@@ -487,7 +499,10 @@ function drawBoard() {
   $('wishes').hidden = !S.wish.length;
   $('ranked').innerHTML = S.wish.map((code, i) => line(code, `<i style="${paintOf(code)}">${i + 1}</i>`,
     move(code, 'up', i === 0, `志願 ${i + 1} 往前移`, 'M3 11l6-6 6 6') + move(code, 'down', i === S.wish.length - 1, `志願 ${i + 1} 往後移`, 'M3 7l6 6 6-6'))).join('');
-  $('fixed').innerHTML = S.plan.filter(([code]) => !rankOf(code)).map(([code]) => line(code, `<i style="${paintOf(code)}"></i>`,
+  const settled = S.plan.map(p => p[0]).filter(code => !rankOf(code)), must = settled.filter(code => S.must.includes(code)), rest = settled.filter(code => !S.must.includes(code));
+  $('required').hidden = !must.length; $('mustn').textContent = `${must.length} 門`; $('others').hidden = !rest.length; $('others').firstChild.hidden = !must.length;
+  $('must').innerHTML = must.map(code => line(code, `<i style="${paintOf(code)}"></i>`, '')).join('');
+  $('fixed').innerHTML = rest.map(code => line(code, `<i style="${paintOf(code)}"></i>`,
     `<button type="button" class="link" data-act="wish" data-code="${esc(code)}">排入志願</button>`)).join('');
 }
 const paintSlots = () => document.querySelectorAll('.c').forEach(e => e.setAttribute('aria-pressed', S.slots.includes(e.dataset.slot)));
@@ -510,9 +525,9 @@ function refresh() {
   if ($('dlg').open) info(BY.get($('dlg').dataset.code));
   if (box && act) document.querySelector(`#${box} [data-act="${act}"][data-code="${CSS.escape(code || '')}"]`)?.focus({preventScroll: true});
 }
-function setPlan(plan, msg, wish = S.wish) {
-  const old = {plan: S.plan, wish: S.wish};
-  S.plan = plan; S.wish = wish.filter(inPlan); refresh();
+function setPlan(plan, msg, wish = S.wish, more = {}) {
+  const old = {plan: S.plan, wish: S.wish, must: S.must, list: S.list, seen: S.seen};
+  Object.assign(S, more, {plan}); S.wish = wish.filter(inPlan); S.must = S.must.filter(c => inPlan(c) && !rankOf(c)); refresh();
   if (msg) toast(msg, () => { Object.assign(S, old); refresh(); });
 }
 /* Each added course takes the first colour not in use. */
@@ -550,14 +565,14 @@ async function importList(file) {
   const codes = order.length ? order : codesIn([...doc.querySelectorAll('td')]);
   if (!codes.length) return fail('這個檔案裡沒有課號。請選「選課清單」頁存下的 .html 檔');
   $('paste').close(); view('board');
-  take(codes, order.length > 0, semesterOf(doc));
+  take(codes, order.length ? '志願序' : '選課清單', semesterOf(doc));
 }
 /* The plugin's text is a heading, with the semester if it is known, then one code per line. Other text can hold
    anything, such as a student number that looks like a code, so only courses in the data are taken from it. */
 const HEAD = /^\s*臺科大(選課清單|志願序)(?: (\d{3}[12H]))?\s*\n/;
 function codesFrom(text) {
   const head = HEAD.exec(text), words = text.toUpperCase().split(/[^0-9A-Z]+/);
-  return {codes: [...new Set(words.filter(w => CODE.test(w) && (head || BY.has(w))))], ranked: head?.[1] === '志願序', term: head?.[2]};
+  return {codes: [...new Set(words.filter(w => CODE.test(w) && (head || BY.has(w))))], kind: head?.[1], term: head?.[2]};
 }
 function paste(text = '') {
   $('ptext').value = text; count();
@@ -565,20 +580,28 @@ function paste(text = '') {
   $($('ptake').disabled ? 'ptext' : 'ptake').focus();
 }
 function count() {
-  const text = $('ptext').value, {codes, ranked, term} = codesFrom(text);
-  $('pfound').textContent = codes.length ? `讀到 ${codes.length} ${ranked ? '個志願' : '門課'}${term ? `，${term} 學期` : ''}` : text.trim() ? '沒有讀到課號' : '';
+  const text = $('ptext').value, {codes, kind, term} = codesFrom(text);
+  $('pfound').textContent = codes.length ? `讀到 ${codes.length} ${kind === '志願序' ? '個志願' : '門課'}${term ? `，${term} 學期` : ''}` : text.trim() ? '沒有讀到課號' : '';
   $('ptake').disabled = !codes.length;
 }
-function put() { const {codes, ranked, term} = codesFrom($('ptext').value); $('paste').close(); view('board'); take(codes, ranked, term); }
-/* Adds the codes to the timetable. If they are ranked, their order goes ahead of any other choices. */
-function take(list, ranked, term) {
+function put() { const {codes, kind, term} = codesFrom($('ptext').value); $('paste').close(); view('board'); take(codes, kind, term); }
+/* Adds the codes to the timetable. A 志願序 goes ahead of any other choices. A 選課清單 has every course, so those that are in it
+   and not in the 志願序 are the required classes. That is known once both have been imported, in either order: S.list keeps the
+   選課清單, and S.seen is set by a 志願序. Codes typed by hand have no kind and say nothing about this. */
+function take(list, kind, term) {
   if (term && DATA.semester && term !== DATA.semester) return toast(`沒有匯入：這份清單是 ${term} 學期，目前的課程資料是 ${DATA.semester} 學期`);
   const codes = [...new Set(list)], fresh = codes.filter(c => !inPlan(c)), had = codes.length - fresh.length, lost = fresh.filter(c => !BY.has(c)).length;
   const notes = `${lost ? `。有 ${lost} 門不在課程資料中` : ''}${term ? '' : `。清單沒有標示學期，請確認是 ${DATA.semester} 學期`}`;
-  if (ranked) return setPlan(extend(S.plan, fresh), `已依學校的順序匯入 ${codes.length} 個志願${notes}`, [...codes, ...S.wish.filter(w => !codes.includes(w))]);
-  const alts = unranked(codes);
-  if (!fresh.length && !alts.length) return toast(`清單裡的 ${had} 門課都已在課表中`);
-  setPlan(extend(S.plan, fresh), `已匯入 ${fresh.length} 門課${had ? `，另外 ${had} 門原本就在課表中` : ''}${notes}${alts.length ? `。時間重疊的 ${alts.length} 門已排入志願序，請確認先後` : ''}`, [...S.wish, ...alts]);
+  const known = S.seen || S.must.length > 0;
+  if (kind === '志願序') {
+    const must = (known ? S.must : S.list).filter(c => !codes.includes(c));
+    return setPlan(extend(S.plan, fresh), `已依學校的順序匯入 ${codes.length} 個志願${must.length ? `，選課清單的另外 ${must.length} 門列為必修課` : ''}${notes}`, [...codes, ...S.wish.filter(w => !codes.includes(w) && !must.includes(w))], {must, seen: true});
+  }
+  const whole = kind === '選課清單', must = whole && known ? codes.filter(c => !rankOf(c)) : S.must, alts = whole && known ? [] : unranked(codes);
+  const more = {must, list: whole ? codes : S.list}, marked = String(must) !== String(S.must);
+  const done = fresh.length ? `已匯入 ${fresh.length} 門課${had ? `，另外 ${had} 門原本就在課表中` : ''}` : `清單裡的 ${had} 門課都已在課表中`;
+  if (!fresh.length && !alts.length && !marked) { Object.assign(S, more); save(); return toast(done); }
+  setPlan(extend(S.plan, fresh), `${done}${notes}${alts.length ? `。時間重疊的 ${alts.length} 門已排入志願序，請確認先後` : ''}${marked && must.length ? `。不在志願序裡的 ${must.length} 門列為必修課` : ''}`, [...S.wish, ...alts], more);
 }
 function wish(code) {
   if (rankOf(code)) return setPlan(S.plan, '已移出志願序，仍在課表中', S.wish.filter(w => w !== code));
@@ -590,7 +613,7 @@ function shift(code, by) {
   [next[i], next[j]] = [next[j], next[i]]; setPlan(S.plan, '', next);
 }
 /* Codes, in the given order, that overlap another one of them and are not ranked yet. */
-const unranked = codes => codes.filter(a => !rankOf(a) && BY.has(a) && codes.some(b => b !== a && BY.has(b) && overlap(BY.get(a), BY.get(b))));
+const unranked = codes => { const any = codes.filter(c => BY.has(c) && !S.must.includes(c)); return any.filter(a => !rankOf(a) && any.some(b => b !== a && overlap(BY.get(a), BY.get(b)))); };
 
 async function copy() {
   const codes = [...S.plan.map(p => p[0]).filter(c => !rankOf(c)), ...S.wish];
@@ -617,29 +640,29 @@ function info(c) {
     <dl class="num">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
     <div class="foot"><button type="button" class="solid" data-act="toggle" data-code="${esc(c.code)}">${on ? '從課表移除' : '加入課表'}</button>
     ${sheetBtn(c, '課程大綱')}
-    ${on ? `<button type="button" class="link" data-act="wish" data-code="${esc(c.code)}">${rankOf(c.code) ? '移出志願序' : '排入志願'}</button>` : ''}
+    ${on && !S.must.includes(c.code) ? `<button type="button" class="link" data-act="wish" data-code="${esc(c.code)}">${rankOf(c.code) ? '移出志願序' : '排入志願'}</button>` : ''}
     ${same ? `<button type="button" class="link" data-act="same" data-code="${esc(c.code)}">看同名的其他 ${same} 班</button>` : ''}
     <button type="button" class="link" data-act="close" style="margin-left:auto">關閉</button></div>`;
   if (!$('dlg').open) $('dlg').showModal();
 }
 function view(v) { S.view = v; document.body.dataset.view = v; document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v)); save(); }
 function fill() {
-  for (const k of ['q', 'level', 'dept', 'dim', 'req', 'credit', 'sort']) { $(k).value = S[k]; if ($(k).value !== S[k]) S[k] = $(k).value = ''; }
-  for (const k of ['seats', 'fit', 'open', 'within']) $(k).checked = S[k];
+  for (const k of ['q', 'level', 'dept', 'year', 'dim', 'req', 'sort']) { $(k).value = S[k]; if ($(k).value !== S[k]) S[k] = $(k).value = ''; }
+  for (const k of ['own', 'seats', 'fit', 'open', 'within']) $(k).checked = S[k];
   document.querySelectorAll('[data-tag]').forEach(e => e.checked = S.tags.includes(e.dataset.tag));
   paintSlots();
 }
-function reset(keep = {}) { Object.assign(S, structuredClone(FILTERS), {sort: S.sort}, keep); fill(); drawBoard(); filter(); }
+function reset(keep = {}) { Object.assign(S, structuredClone(FILTERS), {sort: S.sort}, keep); fill(); drawBoard(); pickClass(); }
 
 const ACTS = {
-  more, copy, paste, put, nopaste: () => $('paste').close(), free: () => { free = !free; drawBoard(); filter(); }, pick: () => $('pick').click(), pull: () => pull(), wider: () => { S.level = S.level === 'ug' ? 'gr' : 'ug'; fill(); drawBoard(); filter(); }, see: () => view('find'), close: () => $('dlg').close(),
+  more, copy, paste, put, nopaste: () => $('paste').close(), show: () => { free = !free; drawBoard(); filter(); }, pick: () => $('pick').click(), pull: () => pull(), wider: () => { S.level = S.level === 'ug' ? 'gr' : 'ug'; fill(); drawBoard(); pickClass(); }, see: () => view('find'), close: () => $('dlg').close(),
   toggle: c => toggle(c), info: c => info(BY.get(c)),
   same: c => { $('dlg').close(); view('find'); reset({q: BY.get(c).name, level: ''}); $('find').scrollTop = 0; },
   slots: () => { S.slots = []; paintSlots(); filter(); }, reset: () => reset(),
   site: c => openSite(BY.get(c)), shut: () => $('site').close(),
   wish, up: c => shift(c, -1), down: c => shift(c, 1),
   rank: () => setPlan(S.plan, '已排入志願序，用箭頭調整先後', [...S.wish, ...unranked(S.plan.map(p => p[0]))]),
-  wipe: () => setPlan([], '已清空課表'),
+  wipe: () => setPlan([], '已清空課表', [], {must: [], list: [], seen: false}),
   undo: () => { undo?.(); $('toast').hidden = true; },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ACTS[b.dataset.act](b.dataset.code); else if (e.target.tagName === 'DIALOG') e.target.close(); });
@@ -658,8 +681,10 @@ $('find').addEventListener('input', e => {
   if (t.dataset.tag) S.tags = DATA.tags.filter(x => x === t.dataset.tag ? t.checked : S.tags.includes(x));
   else if (t.id in S) S[t.id] = t.type === 'checkbox' ? t.checked : t.value;
   else return;
-  if (t.id === 'level') drawBoard();
-  filter();
+  if (t.id === 'level' && S.level === 'gr') S.year = '';
+  if (t.id === 'year' && S.level === 'gr') S.level = 'ug';
+  if (t.id === 'level' || t.id === 'year') { fill(); drawBoard(); }
+  if (['level', 'dept', 'year'].includes(t.id)) pickClass(); else filter();
 });
 document.addEventListener('keydown', e => { if (e.key === '/' && !/INPUT|SELECT/.test(e.target.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); view('find'); $('q').focus(); $('q').select(); } });
 
@@ -681,7 +706,7 @@ for (const [on, off] of [['pointerover', 'pointerleave'], ['focusin', 'focusout'
 
 /* ---- data ---- */
 const RETRY = 60 * 60e3;
-const LISTS = Object.fromEntries(['dept', 'dim', 'credit'].map(id => [id, $(id).innerHTML]));
+const LISTS = Object.fromEntries(['dept', 'dim'].map(id => [id, $(id).innerHTML]));
 const semester = s => { const m = /^(\d+)([12H])$/.exec(s || ''); return m ? `${m[1]} 學年度${{1: '第 1 學期', 2: '第 2 學期', H: '暑期'}[m[2]]}，` : ''; };
 const asof = () => DATA.asof.length > 10 ? new Date(DATA.asof).toLocaleString('zh-TW', {dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23'}) : DATA.asof;
 
@@ -691,25 +716,26 @@ function load(data) {
   const options = (id, list) => $(id).innerHTML = LISTS[id] + list.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
   options('dept', Object.keys(DATA.depts).map(d => [d, `${d} ${DATA.depts[d]}（${count('dept', d)}）`]));
   options('dim', [...new Set(ALL.map(c => c.dim).filter(Boolean))].sort().map(d => [d, `${d} ${DIMS[d] || ''}（${count('dim', d)}）`]));
-  options('credit', [...new Set(ALL.map(c => c.credit))].sort((a, b) => a - b).map(n => [n, `${n} 學分（${count('credit', n)}）`]));
   document.querySelectorAll('[data-tag]').forEach(e => e.parentElement.remove());
   $('chips').insertAdjacentHTML('beforeend', DATA.tags.map((t, i) => `<label class="chip"><input type="checkbox" id="tag${i}" data-tag="${esc(t)}">${esc(t)}</label>`).join(''));
+  S.tags = S.tags.filter(t => DATA.tags.includes(t));
   $('level').hidden = !count('level', 'gr');
   $('src').textContent = `${semester(DATA.semester)}人數為 ${asof()} 的資料。非官方工具，選課前請以學校系統為準。`;
-  $('pull').hidden = !LIVE;
+  $('pull').hidden = $('year').hidden = !LIVE; if (!LIVE) S.year = '';
 }
 
 /* What follows needs the server in course-query. API.md describes it. */
-async function call(path, method = 'GET', body) {
-  const reply = await fetch(`api/${path}`, {method, ...(body && {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})});
+async function call(path, method = 'GET', body, signal) {
+  const reply = await fetch(`api/${path}`, {method, signal, ...(body && {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})});
   return {ok: reply.ok, status: reply.status, data: await reply.json()};
 }
-const LIVE = !!DATA.live;
+const LIVE = !!DATA.live, CLASSES = DATA.classes || [];
+const hour = t => new Date(t).toLocaleTimeString('zh-TW', {timeStyle: 'short', hourCycle: 'h23'});
 let busy = false, retryAt = 0;
 async function renew() {
   const {ok, data} = await call('catalog');
   if (!ok) throw new Error(data.error);
-  load({...data, live: true}); fill(); refresh();
+  load({...data, live: true}); fill(); refresh(); cls = null; pickClass();
 }
 async function pull(quiet) {
   if (busy) return;
@@ -722,24 +748,51 @@ async function pull(quiet) {
   } catch (e) {
     /* The server spaces out its downloads and says when the next one may start. */
     console.warn(e); retryAt = e.until || Date.now() + RETRY;
-    const next = e.until ? `，${new Date(e.until).toLocaleTimeString('zh-TW', {timeStyle: 'short', hourCycle: 'h23'})} 後可以再試` : '';
+    const next = e.until ? `，${hour(e.until)} 後可以再試` : '';
     if (!e.early) toast(`更新失敗${next}。仍顯示 ${asof()} 的資料`);
     else if (!quiet) toast(`為了不給學校網站太多負擔，更新要隔一段時間${next}`);
   }
   busy = $('pull').disabled = false; $('pull').textContent = '更新資料';
 }
 
+/* A year means nothing without a department: together they name a class, and the school has a list of courses for each.
+   That list also has courses of other departments, such as 國文, so it takes the place of the department filter. The
+   server asks the school for it, slowly and at most once a day for each class. */
+let cls = null, asking = null;
+const classKey = () => LIVE && S.year && S.level !== 'gr' && CLASSES.includes(S.dept) ? `${S.dept}/${S.year}` : '';
+async function pickClass() {
+  const key = classKey(), name = `${DATA.depts[S.dept] || S.dept}${'一二三四'[S.year - 1]}年級`, tell = text => $('classnote').textContent = text;
+  asking?.abort(); asking = null;
+  if (cls?.key !== key) cls = null;
+  if (!key) tell(!S.year ? '' : S.dept ? '這個單位沒有各年級的課表，所以列出它開的所有課。' : '再選一個單位，就會列出那個系這個年級的課。');
+  filter();
+  if (!key || cls) return;
+  const mine = asking = new AbortController();
+  tell(`正在向學校查詢${name}的課，可能要等 10 秒左右…`);
+  try {
+    const {ok, data} = await call(`classes/${key}`, 'POST', null, mine.signal);
+    if (mine !== asking) return;
+    if (!ok) throw Object.assign(new Error(data.error), {until: Date.parse(data.until)});
+    if (!data.courses.length) return tell(`學校沒有列出${name}的課，所以先列出這個單位開的課。`);
+    cls = {key, name, codes: new Set(data.courses), others: data.others};
+    filter();
+  } catch (e) {
+    if (mine !== asking) return;
+    console.warn(e); tell(`現在查不到${name}的課${e.until ? `，${hour(e.until)} 後可以再試` : ''}。先列出這個單位開的課。`);
+  }
+}
+
 /* The server keeps the timetable in a file that other programs can change too. Every version has a number, rev, and
    the server refuses a change that was based on an older one. rev is -1 until the first version has been read. */
 let rev = -1, stored = '', refused = '', sending = false;
-const mine = () => JSON.stringify([S.plan.map(p => p[0]), S.wish]);
+const mine = () => JSON.stringify([S.plan.map(p => p[0]), S.wish, S.must]);
 async function send() {
   const now = mine();
   if (!LIVE || sending || rev < 0 || S.term !== DATA.semester || now === stored || now === refused) return;
-  const [courses, wishes] = JSON.parse(now);
+  const [courses, wishes, required] = JSON.parse(now);
   sending = true;
   try {
-    const {ok, status, data} = await call('plan', 'PUT', {semester: S.term, rev, courses, wishes});
+    const {ok, status, data} = await call('plan', 'PUT', {semester: S.term, rev, courses, wishes, required});
     if (ok) { rev = data.rev; stored = now; }
     else if (status === 409) receive(data.plan);
     else { refused = now; console.warn(data.error); toast('課表沒有存進電腦，只留在這個瀏覽器裡'); }
@@ -749,10 +802,10 @@ async function send() {
 }
 function receive(p) {
   const moved = S.term && S.term !== p.semester, at = c => p.courses.indexOf(c);
-  rev = p.rev; S.term = p.semester; stored = JSON.stringify([p.courses, p.wishes]);
+  rev = p.rev; S.term = p.semester; stored = JSON.stringify([p.courses, p.wishes, p.required]);
   if (stored === mine()) return save();
   const plan = extend(S.plan.filter(x => at(x[0]) >= 0), p.courses.filter(c => !inPlan(c))).sort((a, b) => at(a[0]) - at(b[0]));
-  setPlan(plan, moved ? `課表已換成 ${p.semester} 學期的` : '課表已在別處更新', p.wishes);
+  setPlan(plan, moved ? `課表已換成 ${p.semester} 學期的` : '課表已在別處更新', p.wishes, {must: p.required, ...(moved && {list: [], seen: false})});
 }
 async function watch() {
   if (!LIVE || busy || sending || document.visibilityState !== 'visible') return;
@@ -776,8 +829,8 @@ const pullIfOld = () => { if (LIVE && Date.now() >= retryAt && document.visibili
 const start = kept => {
   try { adopt(JSON.parse(localStorage.getItem(KEY))); } catch {}
   adopt(kept?.S);
-  S.wish = S.wish.filter(inPlan);
-  load(DATA); fill(); view(S.view === 'board' ? 'board' : 'find'); drawBoard(); drawList();
+  S.wish = S.wish.filter(inPlan); S.must = S.must.filter(c => inPlan(c) && !rankOf(c));
+  load(DATA); fill(); view(S.view === 'board' ? 'board' : 'find'); drawBoard(); pickClass();
   pullIfOld(); setInterval(pullIfOld, 60e3); document.addEventListener('visibilitychange', pullIfOld);
   watch(); setInterval(watch, 3000); document.addEventListener('visibilitychange', watch);
 };

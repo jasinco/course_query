@@ -14,11 +14,11 @@ import (
 func testStore(t *testing.T) *store {
 	t.Helper()
 	seats := 10.0
-	c := &Catalog{Semester: "1152", AsOf: "2026-12-24", Tags: []string{"EMI"}, Depts: map[string]string{"CS": "資訊工程系", "TC": "通識"}, Courses: []*Course{
+	c := &Catalog{Semester: "1152", AsOf: "2026-12-24", Tags: []string{"PBL"}, Depts: map[string]string{"CS": "資訊工程系", "TC": "通識"}, Courses: []*Course{
 		{Code: "CS1000301", Name: "臺灣Ａ", Credit: 3, Slots: []string{"M3", "M4"}, Cap: &seats, Enrolled: 10},
 		{Code: "CS1000302", Name: "台灣A", Credit: 3, Slots: []string{"M3", "M4"}},
 		{Code: "CS5000301", Name: "B", Credit: 2, Slots: []string{"M4", "W1"}, Cap: &seats},
-		{Code: "TCG500301", Name: "C", Credit: 0, Dim: "A", Tags: []string{"EMI"}},
+		{Code: "TCG500301", Name: "C", Credit: 0, Dim: "A", Tags: []string{"PBL"}},
 	}}
 	s := &store{plans: planFiles{dir: t.TempDir()}, throttle: loadThrottle(t.TempDir())}
 	s.current.Store(c)
@@ -72,6 +72,35 @@ func TestPlanVersions(t *testing.T) {
 	}
 }
 
+func TestRequiredClasses(t *testing.T) {
+	s := testStore(t)
+	for _, step := range []struct {
+		name, body string
+		code       int
+		required   []any
+	}{
+		{"set", `"rev":0,"courses":["CS1000301","CS5000301"],"wishes":[],"required":["CS1000301"]`, 200, []any{"CS1000301"}},
+		{"left out: kept", `"rev":1,"courses":["CS1000301"],"wishes":[]`, 200, []any{"CS1000301"}},
+		{"not planned", `"rev":2,"courses":[],"wishes":[],"required":["CS1000301"]`, 400, nil},
+		{"also ranked", `"rev":2,"courses":["CS1000301"],"wishes":["CS1000301"],"required":["CS1000301"]`, 400, nil},
+		{"twice", `"rev":2,"courses":["CS1000301"],"wishes":[],"required":["CS1000301","CS1000301"]`, 400, nil},
+		{"left out, but now ranked", `"rev":2,"courses":["CS1000301"],"wishes":["CS1000301"]`, 200, []any{}},
+		{"only required changes", `"rev":3,"courses":["CS1000301"],"wishes":[],"required":["CS1000301"]`, 200, []any{"CS1000301"}},
+		{"emptied", `"rev":4,"courses":["CS1000301"],"wishes":[],"required":[]`, 200, []any{}},
+	} {
+		code, answer := request(s, "PUT", "/api/plan", `{"semester":"1152",`+step.body+`}`)
+		got, _ := answer["required"].([]any)
+		if code != step.code || !reflect.DeepEqual(got, step.required) {
+			t.Errorf("%s: status %d, required %#v", step.name, code, answer["required"])
+		}
+	}
+	// A file from before this field existed.
+	os.WriteFile(s.plans.path("1152"), []byte(`{"semester":"1152","rev":9,"courses":["CS1000301"],"wishes":[]}`), 0o644)
+	if code, answer := request(s, "GET", "/api/plan", ""); code != 200 || !reflect.DeepEqual(answer["required"], []any{}) {
+		t.Errorf("older file: status %d, required %#v", code, answer["required"])
+	}
+}
+
 func TestPlanNeedsEveryField(t *testing.T) {
 	s := testStore(t)
 	for _, body := range []string{`{}`, `{"semester":"1152","rev":0,"courses":[]}`, `{"semester":"1151","rev":0,"courses":[],"wishes":[]}`, `[`} {
@@ -118,7 +147,7 @@ func TestSearch(t *testing.T) {
 	s := testStore(t)
 	request(s, "PUT", "/api/plan", `{"semester":"1152","rev":0,"courses":["CS1000301"],"wishes":[]}`)
 	for query, want := range map[string]float64{
-		"": 4, "q=台灣a": 2, "q=m4+b": 1, "q=EMI": 0, "tag=EMI": 1, "dim=any": 1, "level=gr": 1, "seats=true": 3,
+		"": 4, "q=台灣a": 2, "q=m4+b": 1, "q=PBL": 0, "tag=PBL": 1, "dim=any": 1, "level=gr": 1, "seats=true": 3,
 		"slots=M4": 3, "slots=M4,W1&within=true": 1, "slots=m3,m4&within=true": 2, "fit=true": 2, "credit=0": 1, "limit=1": 4, "offset=99": 4,
 	} {
 		if code, answer := request(s, "GET", "/api/courses?"+query, ""); code != 200 || answer["total"] != want {
