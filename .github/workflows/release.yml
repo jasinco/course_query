@@ -1,0 +1,80 @@
+name: Release
+
+# Pushing a tag such as v1.2.0 tests, builds and publishes a release. A tag with a hyphen, such as v1.2.0-rc1,
+# becomes a pre-release. Running it by hand from the Actions tab does the same without publishing.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: go vet ./...
+      # The tests do not contact the school's site.
+      - run: go test ./...
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Build
+        env:
+          CGO_ENABLED: 0
+        run: |
+          version=${GITHUB_REF_NAME//\//-}
+          mkdir -p build dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os=${target%/*} arch=${target#*/} exe=
+            if [ "$os" = windows ]; then exe=.exe; fi
+            name=course-query_${version}_${os/darwin/macos}_$arch
+            mkdir "build/$name"
+            GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version" -o "build/$name/course-query$exe" .
+            cp README.md API.md LICENSE "build/$name/"
+            if [ "$os" = linux ]; then
+              tar -C build -czf "dist/$name.tar.gz" "$name"
+            else
+              (cd build && zip -qr "../dist/$name.zip" "$name")
+            fi
+          done
+          (cd plugins/firefox && zip -qr ../../dist/course-query-firefox.xpi .)
+          "build/course-query_${version}_linux_amd64/course-query" -version
+          cd dist
+          sha256sum -- * > checksums.txt
+          cat checksums.txt
+
+      - name: Publish
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          options=(--verify-tag --generate-notes)
+          if [[ $GITHUB_REF_NAME == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" dist/* "${options[@]}"

@@ -27,13 +27,21 @@ import (
 //go:embed index.html
 var page []byte
 
+// version is the release tag. The release workflow sets it.
+var version = "development"
+
 func main() {
 	semester := flag.String("semester", "", "such as 1152; the latest one if left out")
 	port := flag.Int("port", 8765, "port of the local page")
 	open := flag.Bool("open", true, "open the page in the browser")
 	download := flag.Bool("download", false, "write courses.js to the current folder and stop")
+	about := flag.Bool("version", false, "print the version and stop")
 	flag.Parse()
 	log.SetFlags(0)
+	if *about {
+		fmt.Println("course-query", version)
+		return
+	}
 	if flag.NArg() > 0 {
 		log.Fatalf("unexpected argument %q; see -help", flag.Arg(0))
 	}

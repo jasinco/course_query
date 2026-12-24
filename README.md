@@ -4,9 +4,21 @@
 
 這是學生自製的非官方工具，**不會替你選課**。登記、志願序和結果都以學校的選課系統為準。
 
-*An unofficial course search and timetable planner for NTUST (Taiwan Tech). It runs on your own computer: install Go, then `go run .`*
+*An unofficial course search and timetable planner for NTUST (Taiwan Tech). It runs on your own computer: download it from [Releases](https://github.com/jasinco/course_query/releases), or install Go and run `go run .`*
 
 ## 開始使用
+
+### 下載執行檔
+
+1. 到 [Releases](https://github.com/jasinco/course_query/releases) 下載符合你電腦的檔案並解壓縮。Apple 晶片的 Mac 選 `macos_arm64`，一般 Windows 電腦選 `windows_amd64`。
+2. 執行裡面的 `course-query`（Windows 是 `course-query.exe`）。
+
+這些檔案沒有付費的開發者簽章，所以第一次執行時系統可能會擋下來：
+
+- **Windows**：按「其他資訊」，再按「仍要執行」。
+- **macOS**：在解壓縮的資料夾裡執行 `xattr -d com.apple.quarantine course-query`，再執行 `./course-query`。
+
+### 從原始碼執行
 
 需要 [Go](https://go.dev/dl/) 1.25 以上。
 
@@ -16,9 +28,7 @@ cd course_query
 go run .
 ```
 
-瀏覽器會自動開啟 <http://127.0.0.1:8765>。第一次執行要先下載課程資料，大約 20 秒。按 Ctrl+C 結束。
-
-也可以用 `go build` 編譯成單一執行檔 `course-query`，網頁已經包在裡面，之後不需要 Go 就能執行。
+兩種方式都會自動開啟瀏覽器到 <http://127.0.0.1:8765>。第一次執行要先下載課程資料，大約 20 秒。按 Ctrl+C 結束。
 
 ## 功能
 
@@ -36,13 +46,15 @@ go run .
 
 ## 選項
 
+使用下載的執行檔時，把 `go run .` 換成 `./course-query`。
+
 | 指令 | 用途 |
 |---|---|
 | `go run .` | 開啟最新學期 |
 | `go run . -semester 1151` | 開啟指定學期（115 學年度第 1 學期） |
 | `go run . -port 9000` | 換一個連接埠 |
 | `go run . -open=false` | 不自動開啟瀏覽器 |
-| `go run . -download` | 產生 `courses.js`，之後可以直接點兩下 `index.html` 使用 |
+| `go run . -download` | 產生 `courses.js`，之後可以直接點兩下原始碼裡的 `index.html` 使用 |
 
 ## Firefox 外掛
 
@@ -59,13 +71,13 @@ go run .
 
 **安裝到 Firefox：** 開啟 `about:debugging#/runtime/this-firefox`，按「載入暫用附加元件」，選擇 `plugins/firefox/manifest.json`。Firefox 只允許永久安裝經 Mozilla 簽署的外掛，所以重新啟動後要再載入一次。
 
-**安裝到 Zen Browser：** 可以永久安裝。先打包：
+**安裝到 Zen Browser：** 可以永久安裝。從 [Releases](https://github.com/jasinco/course_query/releases) 下載 `course-query-firefox.xpi`，或自己打包：
 
 ```sh
 cd plugins/firefox && zip -r ../../course-query.xpi .
 ```
 
-到 `about:config` 把 `xpinstall.signatures.required` 設為 `false`，再把 `course-query.xpi` 拖進瀏覽器視窗。這個設定會讓瀏覽器接受任何未簽署的外掛，之後安裝其他外掛時請留意來源。
+到 `about:config` 把 `xpinstall.signatures.required` 設為 `false`，再把 `.xpi` 檔拖進瀏覽器視窗。這個設定會讓瀏覽器接受任何未簽署的外掛，之後安裝其他外掛時請留意來源。
 
 ## 資料更新
 
@@ -92,6 +104,17 @@ cd plugins/firefox && zip -r ../../course-query.xpi .
 | `plugins/firefox/` | 複製選課清單的 Firefox 外掛 |
 
 `go test ./...` 不會連線到學校網站。修改 `index.html` 後要重新執行程式才會生效。
+
+### 發佈新版本
+
+推送版本標籤後，GitHub Actions 會在 Linux、macOS 和 Windows 上測試，再編譯各平台的執行檔、打包外掛並建立 Release：
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+名稱帶有 `-` 的標籤（例如 `v1.1.0-rc1`）會標示為預先發行版本。在 Actions 頁面手動執行則只測試和編譯，不會發佈。
 
 ## 授權
 

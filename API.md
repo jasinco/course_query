@@ -20,6 +20,8 @@ The API is at `http://127.0.0.1:8765/api` while the program runs. If nothing ans
 go run . -open=false
 ```
 
+A downloaded release starts with `./course-query -open=false` instead.
+
 `GET /api` returns this file.
 
 | Request | Purpose |
