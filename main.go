@@ -34,7 +34,7 @@ var version = "development"
 
 func main() {
 	semester := flag.String("semester", "", "such as 1152; the latest one if left out")
-	port := flag.Int("port", 8765, "port of the local page")
+	port := flag.Int("port", ports[0], "port of the local page")
 	open := flag.Bool("open", true, "open the page in the browser")
 	download := flag.Bool("download", false, "write courses.js to the current folder and stop")
 	about := flag.Bool("version", false, "print the version and stop")
@@ -45,6 +45,13 @@ func main() {
 		fmt.Println("course-query", version)
 		return
 	}
+	// A port that the user picked is the only one; otherwise there are others to fall back on.
+	candidates := ports
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "port" {
+			candidates = []int{*port}
+		}
+	})
 	if flag.NArg() > 0 {
 		// The running planner already has its semester, so only the port matters here.
 		flag.Visit(func(f *flag.Flag) {
@@ -53,13 +60,21 @@ func main() {
 				os.Exit(2)
 			}
 		})
+		if dir, err := ownDir(); err == nil && len(candidates) > 1 {
+			if found, now := findPlanner(dir, candidates); now != nil {
+				*port = found
+			}
+		}
 		os.Exit(runCommand(*port, flag.Args(), os.Stdin, os.Stdout, os.Stderr))
 	}
-	s, err := newStore(*semester)
-	if err == nil && *download {
-		err = s.export("courses.js")
-	} else if err == nil {
-		err = serve(s, *port, *open)
+	var err error
+	if *download {
+		var s *store
+		if s, err = newStore(*semester); err == nil {
+			err = s.export("courses.js")
+		}
+	} else {
+		err = start(*semester, candidates, *open)
 	}
 	if err != nil {
 		log.Fatal(err)
@@ -81,6 +96,12 @@ type store struct {
 	book gradeBook // past grades from myNTUST
 }
 
+// ownDir is where the user's own work is kept. It does not belong in a cache that may be cleared.
+func ownDir() (string, error) {
+	config, err := os.UserConfigDir()
+	return filepath.Join(config, "course-query"), err
+}
+
 func newStore(semester string) (*store, error) {
 	dir, err := os.UserCacheDir()
 	if err != nil {
@@ -96,13 +117,12 @@ func newStore(semester string) (*store, error) {
 	} else if !semesterForm(name) {
 		return nil, fmt.Errorf("%q is not a semester; use a form such as 1151, 1152 or 114H", name)
 	}
-	// Timetables are the user's own work, so they do not belong in a cache that may be cleared.
-	config, err := os.UserConfigDir()
+	own, err := ownDir()
 	if err != nil {
 		return nil, err
 	}
 	s := &store{semester: semester, path: filepath.Join(dir, name+".json"), throttle: loadThrottle(dir),
-		plans: planFiles{dir: filepath.Join(config, "course-query")}}
+		plans: planFiles{dir: own}}
 	s.book.load(s.gradesPath())
 	if b, err := os.ReadFile(s.path); err == nil {
 		c := new(Catalog)
@@ -158,18 +178,50 @@ func (s *store) export(path string) error {
 	return replaceFile(path, b)
 }
 
-func serve(s *store, port int, open bool) error {
-	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+// start runs the planner, or shows the page of the one that is already running.
+func start(semester string, candidates []int, open bool) error {
+	dir, err := ownDir()
 	if err != nil {
-		return fmt.Errorf("%w\nIs it already running? Otherwise pick another port with -port", err)
+		return err
 	}
+	answers := person(os.Stdin)
+	lock, port, now, err := alone(dir, candidates, answers)
+	if err != nil {
+		return err
+	}
+	if now != nil {
+		if semester != "" && semester != now.Semester {
+			return fmt.Errorf("course-query is already running at %s with semester %s\nStop that one first to open %s", address(port), now.Semester, semester)
+		}
+		log.Printf("Course-query is already running at %s with semester %s", address(port), now.Semester)
+		if open {
+			openBrowser(address(port))
+		}
+		return nil
+	}
+	defer lock.Close()
+	s, err := newStore(semester)
+	if err != nil {
+		return err
+	}
+	listener, port, err := claim(candidates, answers)
+	if err != nil {
+		return err
+	}
+	if err := notePort(lock, port); err != nil {
+		return fmt.Errorf("cannot note the port: %w", err)
+	}
+	return serve(s, listener, port, open)
+}
+
+func serve(s *store, listener net.Listener, port int, open bool) error {
 	if s.current.Load() == nil {
 		log.Print("Downloading the courses for the first time. This takes about 20 seconds...")
 		if _, err := s.refresh(); err != nil {
 			return err
 		}
 	}
-	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
+	url := address(port)
 	log.Printf("Open %s  (Ctrl+C to stop)", url)
 	if open {
 		openBrowser(url)
