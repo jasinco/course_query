@@ -129,7 +129,16 @@ function Row(props: {course: Course}) {
 }
 
 export function Find() {
+  let more!: HTMLButtonElement;
   const rest = () => hits().length - shown();
+  /* The list goes on by itself, well before its end is in view. Each step is watched anew, because in a large window one may
+     not be enough. The button is for whoever is faster. */
+  createEffect(() => rest() > 0 && [shown(), hits()], going => {
+    if (!going) return;
+    const near = new IntersectionObserver(seen => { if (seen.some(s => s.isIntersecting)) showMore(); }, {root: more.closest('#find'), rootMargin: '0px 0px 1200px'});
+    near.observe(more);
+    return () => near.disconnect();
+  });
   return <main id="find">
     <Source class="narrow" />
     <Filters />
@@ -143,7 +152,7 @@ export function Find() {
     <ul id="list" onPointerLeave={() => setPointed('')} onFocusOut={() => setPointed('')}>
       <For each={hits().slice(0, shown())} keyed={c => c.code}>{c => <Row course={c()} />}</For>
     </ul>
-    <button type="button" class="link" id="more" data-act="more" hidden={rest() <= 0} onClick={showMore}>{`顯示更多（還有 ${fmt(Math.max(0, rest()))} 門）`}</button>
+    <button ref={more} type="button" class="link" id="more" data-act="more" hidden={rest() <= 0} onClick={showMore}>{`顯示更多（還有 ${fmt(Math.max(0, rest()))} 門）`}</button>
     <div id="none" hidden={hits().length > 0}><p id="why" role="status">{wrong() || (filters.star && !starCount() ? '還沒有收藏的課。按課程旁邊的星號，就能在這裡找到它。' : '沒有符合的課。試著減少關鍵字，或清除條件。')}</p>
       <button type="button" class="link" id="wider" data-act="wider" hidden={!elsewhere()} onClick={() => narrow({level: otherLevel()})}>{`看${filters.level === 'ug' ? '研究所' : '大學部'}的 ${fmt(elsewhere())} 門`}</button></div>
     </div>
