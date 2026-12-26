@@ -132,8 +132,10 @@ func (s *store) handler() http.Handler {
 		reply(w, http.StatusOK, s.current.Load())
 	})
 	mux.HandleFunc("GET /api/courses", s.getCourses)
+	mux.HandleFunc("GET /api/courses.csv", s.getCourses)
 	mux.HandleFunc("GET /api/courses/{code}", s.getCourse)
 	mux.HandleFunc("GET /api/plan", s.getPlan)
+	mux.HandleFunc("GET /api/plan.csv", s.getPlanSheet)
 	mux.HandleFunc("PUT /api/plan", s.putPlan)
 	mux.HandleFunc("GET /api/comments", s.getComments)
 	mux.HandleFunc("PUT /api/comments/{code}", s.putComment)
@@ -197,8 +199,18 @@ func (s *store) getCourses(w http.ResponseWriter, r *http.Request) {
 	t := c.lay(p)
 	t.comments = comments
 	hits := c.search(q, t)
+	sheet := r.URL.Path == "/api/courses.csv"
+	if sheet && !r.URL.Query().Has("limit") {
+		q.limit = len(hits) // a file has no next page to ask for
+	}
+	some := hits[min(q.offset, len(hits)):min(q.offset+q.limit, len(hits))]
+	if sheet {
+		b, err := c.sheet(p, t, some, nil)
+		sendSheet(w, "courses-"+c.Semester+".csv", b, err)
+		return
+	}
 	list := []courseView{}
-	for _, course := range hits[min(q.offset, len(hits)):min(q.offset+q.limit, len(hits))] {
+	for _, course := range some {
 		list = append(list, t.view(course))
 	}
 	reply(w, http.StatusOK, map[string]any{"semester": c.Semester, "asof": c.AsOf, "total": len(hits), "offset": q.offset, "courses": list})

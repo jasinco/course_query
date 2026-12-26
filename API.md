@@ -43,6 +43,7 @@ Use `./course-query` for a downloaded release and `go run .` in the project fold
 | `GET /api/courses/{code}` | One course |
 | `GET /api/plan` | The timetable, its credits, clashes and backups |
 | `PUT /api/plan` | Replace the timetable |
+| `GET /api/plan.csv`, `GET /api/courses.csv` | The timetable, or the courses of a search, for a spreadsheet |
 | `GET /api/comments` | What the user has written about courses |
 | `PUT /api/comments/{code}` | Replace the comment on one course |
 | `POST /api/classes/{dept}/{year}` | The courses that the school lists for one class |
@@ -51,7 +52,7 @@ Use `./course-query` for a downloaded release and `go run .` in the project fold
 | `POST /api/refresh` | Download new data from the school |
 | `GET /api/catalog` | Every course at once (about 600 KB); prefer the search |
 
-Bodies are JSON in UTF-8. An error has a 4xx or 5xx status and the form `{"error": "..."}`.
+Bodies are JSON in UTF-8, except for the CSV files. An error has a 4xx or 5xx status and the form `{"error": "..."}`.
 
 ## Periods
 
@@ -184,6 +185,21 @@ The answer is the new timetable, in the form above. **Check `summary.clashes` an
 | 415 | The `Content-Type` is not `application/json` |
 
 An open page shows the change within about 3 seconds.
+
+## For a spreadsheet: `GET /api/plan.csv` and `GET /api/courses.csv`
+
+The first is the timetable: ranked choices, then other courses, then required classes. The second takes the parameters of the search and gives **every** match unless there is a `limit`.
+
+```sh
+curl -s http://127.0.0.1:8765/api/plan.csv -o plan.csv
+curl -s 'http://127.0.0.1:8765/api/courses.csv?dept=CS&seats=true' -o courses.csv
+```
+
+- The headings and values are in Chinese, as in the page. `課表` is `志願`, `備選`, `已選`, `必修課` or empty, and `志願` is the rank. A `備選` earns no credits, so leave it out when adding up `學分`.
+- `人數時間` says when the seats were counted.
+- **`留言` holds the user's private comments.** Tell the user so before a file goes to someone else. The timetable has comments on its own courses only.
+- The files are UTF-8 with a byte order mark, which Excel needs. Text that starts with `=`, `+`, `-` or `@` gets a `'` in front, so that a spreadsheet does not run it as a formula.
+- For data to compute with, use the JSON answers: this form is for people.
 
 ## Comments: `GET /api/comments`
 

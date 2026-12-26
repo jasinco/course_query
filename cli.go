@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -53,6 +54,8 @@ Filters for search:
   -sort left|hot|time|credit   -limit 20   -offset 0
 
 Every command takes -json, which prints the API's answer as API.md describes it, and -port.
+For a spreadsheet, plan and search take -csv, which prints CSV with your own comments in it.
+With -o FILE it goes to a file, which is replaced if it exists. search then lists every match.
 It exits with 0 when done, 1 when refused or failed, and 2 when used wrongly.
 `
 
@@ -75,6 +78,8 @@ func (e *apiError) Error() string { return e.message }
 type command struct {
 	port        int
 	json        bool
+	csv         bool   // only for plan and search
+	file        string // where the CSV goes; the output if empty
 	in          io.Reader
 	out, errOut io.Writer
 }
@@ -166,6 +171,38 @@ func (c *command) parse(args []string, define func(*flag.FlagSet)) ([]string, er
 	}
 }
 
+// sheetFlags adds the options for CSV.
+func (c *command) sheetFlags(f *flag.FlagSet) {
+	f.BoolVar(&c.csv, "csv", false, "")
+	f.StringVar(&c.file, "o", "", "")
+}
+
+func (c *command) checkSheet() error {
+	switch {
+	case c.csv && c.json:
+		return usageError("-csv and -json do not go together")
+	case c.file != "" && !c.csv:
+		return usageError("-o goes with -csv")
+	}
+	return nil
+}
+
+func (c *command) sheet(path string) error {
+	b, err := c.call("GET", path, nil)
+	if err != nil {
+		return err
+	}
+	if c.file == "" {
+		_, err = c.out.Write(b)
+		return err
+	}
+	if err := os.WriteFile(c.file, b, 0o644); err != nil {
+		return err
+	}
+	c.note("Saved %s. Your own comments are in it", c.file)
+	return nil
+}
+
 // The planner limits its own requests to other sites, and can wait for those.
 var planner = &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{}}
 
@@ -189,7 +226,7 @@ func (c *command) call(method, path string, body []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !json.Valid(answer) {
+	if !json.Valid(answer) && !strings.HasPrefix(reply.Header.Get("Content-Type"), "text/csv") {
 		return nil, fmt.Errorf("port %d answers, but not like the planner", c.port)
 	}
 	if reply.StatusCode == http.StatusOK {
@@ -246,12 +283,19 @@ func (c *command) search(args []string) error {
 		for _, name := range []string{"within", "seats", "open", "fit"} {
 			f.BoolFunc(name, "", func(v string) error { values.Add(name, v); return nil })
 		}
+		c.sheetFlags(f)
 	})
+	if err == nil {
+		err = c.checkSheet()
+	}
 	if err != nil {
 		return err
 	}
 	if len(words) > 0 {
 		values.Set("q", strings.Join(words, " "))
+	}
+	if c.csv {
+		return c.sheet("courses.csv?" + values.Encode())
 	}
 	var found struct {
 		AsOf          string
@@ -397,7 +441,13 @@ func (c *command) showGrades(code string, g *Grades) {
 
 func (c *command) plan(args []string) error {
 	at := 0
-	words, err := c.parse(args, func(f *flag.FlagSet) { f.IntVar(&at, "at", 0, "") })
+	words, err := c.parse(args, func(f *flag.FlagSet) {
+		f.IntVar(&at, "at", 0, "")
+		c.sheetFlags(f)
+	})
+	if err == nil {
+		err = c.checkSheet()
+	}
 	if err != nil {
 		return err
 	}
@@ -411,6 +461,8 @@ func (c *command) plan(args []string) error {
 	switch {
 	case !slices.Contains([]string{"", "add", "remove", "rank", "unrank", "set"}, action):
 		return usageError(fmt.Sprintf("unknown command \"plan %s\"", action))
+	case c.csv && action != "":
+		return usageError("-csv goes with plan alone")
 	case at != 0 && action != "rank":
 		return usageError("-at goes with plan rank")
 	case action == "rank" && len(codes) != 1:
@@ -455,6 +507,9 @@ func (c *command) plan(args []string) error {
 			return err
 		}
 		return c.showPlan(answer)
+	}
+	if c.csv {
+		return c.sheet("plan.csv")
 	}
 	answer, err := c.call("GET", "plan", nil)
 	if err != nil {
@@ -684,21 +739,29 @@ func shortTime(s string) string {
 	return s
 }
 
-// when writes periods in the form of the slots filter, with ranges: W3-4 FA.
-func when(slots []string) string {
-	runs := []string{}
+// runs joins consecutive periods on a day, as the first and the last of each run.
+func runs(slots []string) [][2]string {
+	out := [][2]string{}
 	for i := 0; i < len(slots); {
 		j := i
 		for j+1 < len(slots) && slots[j+1][0] == slots[i][0] && slices.Index(periods, slots[j+1][1:]) == slices.Index(periods, slots[j][1:])+1 {
 			j++
 		}
-		run := slots[i]
-		if j > i {
-			run += "-" + slots[j][1:]
-		}
-		runs, i = append(runs, run), j+1
+		out, i = append(out, [2]string{slots[i], slots[j]}), j+1
 	}
-	return strings.Join(runs, " ")
+	return out
+}
+
+// when writes periods in the form of the slots filter, with ranges: W3-4 FA.
+func when(slots []string) string {
+	said := []string{}
+	for _, r := range runs(slots) {
+		if r[0] != r[1] {
+			r[0] += "-" + r[1][1:]
+		}
+		said = append(said, r[0])
+	}
+	return strings.Join(said, " ")
 }
 
 func (c *command) say(format string, args ...any) {

@@ -1,10 +1,11 @@
 import {createMemo, For, Show, type Element} from 'solid-js';
-import {courseOf, fmt, nameOf, type Course} from '../catalog';
+import {LIVE, courseOf, fmt, nameOf, type Course} from '../catalog';
 import {commentOn} from '../comments';
 import {openImport, setDetail} from '../dialogs';
 import {sayAll} from '../periods';
 import {copy, glaze, outcome, plan, planned, rankClashing, rankOf, shared, toggle, toggleWish, unranked, wipe} from '../plan';
 import {filters, free, hits, rewind, setFree} from '../search';
+import {savePlan} from '../server';
 import {setView} from '../storage';
 import {commenting} from './Comment';
 import {Grid} from './Grid';
@@ -44,6 +45,7 @@ export function Board() {
       <div id="edit" role="group" aria-label="編輯課表">
       <button type="button" data-act="paste" onClick={() => openImport()}>匯入選課清單</button>
       <button type="button" id="copy" data-act="copy" hidden={!plan().codes.length} onClick={copy}>複製清單</button>
+      <button type="button" id="export" data-act="export" title="存成 CSV，可以用 Excel 開啟，包含你的留言" hidden={!LIVE || !plan().codes.length} onClick={savePlan}>匯出 CSV</button>
       <button type="button" id="wipe" data-act="wipe" hidden={!plan().codes.length} onClick={wipe}>清空</button>
       </div>
       <button type="button" id="show" hidden={!some()} data-act="show" role="switch" aria-checked={free() ? 'false' : 'true'} onClick={() => { setFree(!free()); rewind(); }}>顯示課表</button>

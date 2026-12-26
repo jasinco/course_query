@@ -153,6 +153,20 @@ export async function sendComments() {
   telling = false;
 }
 
+/** Saves the timetable as a file for a spreadsheet, once the server has what was typed last. */
+export async function savePlan() {
+  await sendComments();
+  await send();
+  const reply = await fetch('api/plan.csv').catch(() => null);
+  if (!reply?.ok) return toast('匯出失敗，請確認 course-query 還在執行');
+  const link = document.createElement('a'), url = URL.createObjectURL(await reply.blob());
+  link.href = url;
+  link.download = `課表-${catalog().semester}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60e3);
+  toast('已匯出課表，檔案裡有你的留言');
+}
+
 async function watch() {
   if (pulling() || sending || document.visibilityState !== 'visible') return;
   try {
