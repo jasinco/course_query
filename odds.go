@@ -138,6 +138,45 @@ func standsIn(o, c *Course) bool {
 	return true
 }
 
+// department is the student's own: the one with the most required courses, or settled ones if none are known to be
+// required. It is empty if there are only courses for everyone.
+func department(p *Plan) string {
+	codes, count, most := p.Required, map[string]int{}, ""
+	if len(codes) == 0 {
+		codes = slices.DeleteFunc(slices.Clone(p.Courses), func(code string) bool { return slices.Contains(p.Wishes, code) })
+	}
+	for _, code := range codes {
+		if dept := code[:2]; !slices.Contains(common, dept) {
+			count[dept]++
+		}
+	}
+	for _, code := range codes {
+		if dept := code[:2]; count[dept] > count[most] {
+			most = dept
+		}
+	}
+	return most
+}
+
+// meantFor reports whether a course is offered by this department, or by a unit that teaches everyone and not with
+// another college in mind. General education can also be offered by a department, and then it is only for its own.
+func (c *Course) meantFor(dept string) bool {
+	if from := c.Code[:2]; !slices.Contains(common, from) {
+		return from == dept
+	}
+	for _, n := range c.Note {
+		if strings.HasPrefix(n, "建議") && strings.HasSuffix(n, "學院學生修習") {
+			for name, college := range advised {
+				if strings.Contains(n, name) && college == colleges[dept] {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	return true
+}
+
 // excludes reports whether winning one of the two keeps the other from being drawn.
 func excludes(a, b *Course) bool {
 	return rivals(a, b) || strings.HasPrefix(a.Code, "PE") && strings.HasPrefix(b.Code, "PE")
@@ -476,6 +515,7 @@ type oddsView struct {
 	Semester   string        `json:"semester"`
 	AsOf       string        `json:"asof"`
 	Growth     int           `json:"growth"`
+	Dept       string        `json:"dept"` // whose courses may be suggested, besides those for everyone
 	Subjects   []subjectOdds `json:"subjects"`
 	Suggestion *advice       `json:"suggestion"` // null if there is nothing better
 }
@@ -503,7 +543,7 @@ func (l *lottery) report(order []bet, names []string) []subjectOdds {
 
 // odds works out the chances of the ranked choices of a plan, and a better order if there is one.
 func (c *Catalog) odds(p *Plan, growth int) oddsView {
-	v := oddsView{Semester: c.Semester, AsOf: c.AsOf, Growth: growth, Subjects: []subjectOdds{}}
+	v := oddsView{Semester: c.Semester, AsOf: c.AsOf, Growth: growth, Dept: department(p), Subjects: []subjectOdds{}}
 	var wishes, settled []*Course
 	var unknown []string
 	for _, code := range p.Wishes {
@@ -541,7 +581,13 @@ func (c *Catalog) odds(p *Plan, growth int) oddsView {
 		}
 		return -1
 	})
-	better = l.improve(l.strengthen(l.improve(better), c.Courses))
+	var offered []*Course
+	for _, o := range c.Courses {
+		if o.meantFor(v.Dept) {
+			offered = append(offered, o)
+		}
+	}
+	better = l.improve(l.strengthen(l.improve(better), offered))
 	if l.score(better) < l.score(bets)+0.005 {
 		return v
 	}
@@ -581,7 +627,7 @@ func (s *store) getOdds(w http.ResponseWriter, r *http.Request) {
 		codes := func(name string) []string {
 			return strings.FieldsFunc(values.Get(name), func(r rune) bool { return r == ',' })
 		}
-		p = &Plan{Semester: c.Semester, Courses: codes("courses"), Wishes: codes("wishes")}
+		p = &Plan{Semester: c.Semester, Courses: codes("courses"), Wishes: codes("wishes"), Required: codes("required")}
 		err = p.check()
 	}
 	if err != nil {
