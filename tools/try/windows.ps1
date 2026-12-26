@@ -1,0 +1,117 @@
+# Installs the planner on Windows as a user would, opens it from the Start menu, and takes pictures of it.
+# For a computer that is thrown away afterwards (.github/workflows/package.yml):
+#
+#	tools/try/windows.ps1 dist shots
+param([string]$Dist, [string]$Shots)
+$ErrorActionPreference = 'Stop'
+if (-not $env:CI) { throw 'This installs programs and changes the hosts file. It is only for CI.' }
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$null = New-Item -ItemType Directory -Force $Shots
+$Shots = (Resolve-Path $Shots).Path
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Native {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+}
+'@
+$null = [Native]::SetProcessDPIAware()
+
+function Say($text) { Write-Host "`n== $text" }
+function Shoot($name) {
+  $b = [Windows.Forms.SystemInformation]::VirtualScreen
+  $picture = [Drawing.Bitmap]::new($b.Width, $b.Height)
+  [Drawing.Graphics]::FromImage($picture).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+  $picture.Save("$Shots\$name.png")
+  $picture
+}
+function Fail($text) { $null = Shoot 'windows-failed'; throw $text }
+function Wait-For($seconds, $what, [scriptblock]$test) {
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  while ($clock.Elapsed.TotalSeconds -lt $seconds) {
+    try { if (& $test) { return $clock.Elapsed.TotalSeconds } } catch {}
+    Start-Sleep -Milliseconds 100
+  }
+  Fail "$what (waited $seconds seconds)"
+}
+function Planner { Get-Process course-query -ErrorAction SilentlyContinue }
+$answers = { (Invoke-RestMethod http://127.0.0.1:8765/api/status -TimeoutSec 3).semester -eq '1152' }
+
+Get-ComputerInfo OsName, OsBuildNumber, OsArchitecture | Format-List
+$arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
+
+# No test asks the school for anything: it finds the courses of today already there.
+Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 querycourse.ntust.edu.tw"
+$cache = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\course-query"
+$courses = [IO.File]::ReadAllText("$PSScriptRoot\courses.json").Replace('NOW', (Get-Date -Format 'yyyy-MM-ddTHH:mm:sszzz'))
+[IO.File]::WriteAllText("$cache\latest.json", $courses)
+
+Say 'Installing'
+$setup = Get-ChildItem "$Dist\course-query-setup-*-$arch.exe"
+$done = Start-Process $setup /S -PassThru -Wait
+if ($done.ExitCode) { throw "the installer failed: $($done.ExitCode)" }
+$folder = "$env:LOCALAPPDATA\Programs\course-query"
+$exe = "$folder\course-query.exe"
+$shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\臺科大課程查詢.lnk"
+foreach ($file in $exe, $shortcut) { if (-not (Test-Path $file)) { Fail "$file is missing" } }
+(Get-Item $exe).VersionInfo | Format-List ProductName, FileDescription, ProductVersion, FileVersion
+
+Say 'Opening it from the Start menu'
+explorer.exe $shortcut
+$answered = Wait-For 60 'the planner does not answer' $answers
+$shown = Wait-For 60 'no window' { (Planner).MainWindowHandle -ne 0 }
+Write-Host ('It answered after {0:n1} s, and the window came {1:n1} s later' -f $answered, $shown)
+$planner = Planner
+if ($planner.MainWindowTitle -ne '臺科大課程查詢') { Fail "the window is called '$($planner.MainWindowTitle)'" }
+# A console window would be a conhost or a Windows Terminal that belongs to the planner.
+$consoles = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($planner.Id)" | Where-Object Name -in conhost.exe, OpenConsole.exe, WindowsTerminal.exe
+if ($consoles) { Fail "a console opened with it: $($consoles.Name)" }
+$null = Wait-For 60 'no web view' { Get-Process msedgewebview2 }
+$null = [Native]::SetForegroundWindow($planner.MainWindowHandle)
+Start-Sleep 8
+$picture = Shoot 'windows'
+# A page that did not draw is one flat colour.
+$middle = $picture.Width / 2; $seen = @{}
+foreach ($y in 100..($picture.Height - 200)) { foreach ($x in 0..99) { $seen[$picture.GetPixel($middle - 300 + 6 * $x, $y).ToArgb()] = 1 } }
+Write-Host "$($seen.Count) colours in the window"
+if ($seen.Count -lt 30) { Fail 'the window is blank' }
+
+Say 'Using the commands beside it'
+$found = cmd /c "`"$exe`" search 測試"
+$found
+if ($LASTEXITCODE -or -not ($found -match 'CS1000301')) { Fail 'the search found nothing' }
+& $exe plan add CS1000301
+if ($LASTEXITCODE) { Fail 'the course was not added' }
+& $exe show NOPE
+if ($LASTEXITCODE -ne 1) { Fail 'the terminal did not wait for the command' }
+Start-Sleep 2
+$null = Shoot 'windows-added'
+
+Say 'Opening it again brings up the same window'
+explorer.exe $shortcut
+Start-Sleep 4
+if (@(Planner).Count -ne 1) { Fail "$(@(Planner).Count) planners" }
+
+Say 'Closing the window stops it'
+$null = (Planner).CloseMainWindow()
+$null = Wait-For 15 'still running after its window was closed' { -not (Planner) }
+$saved = "$env:APPDATA\course-query\plan-1152.json"
+if (-not (Select-String -Quiet CS1000301 $saved)) { Fail 'the timetable was not saved' }
+
+Say 'A port in use is explained'
+$other = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 8765)
+$other.Start()
+explorer.exe $shortcut
+$null = Wait-For 30 'no dialog' { (Planner).MainWindowHandle -ne 0 }
+Start-Sleep 2
+$null = Shoot 'windows-port'
+$null = (Planner).CloseMainWindow()
+$null = Wait-For 15 'the dialog did not close' { -not (Planner) }
+$other.Stop()
+
+Say 'Uninstalling'
+Start-Process "$folder\Uninstall.exe" /S -Wait
+$null = Wait-For 30 'the program is still there' { -not (Test-Path $exe) -and -not (Test-Path $shortcut) }
+if (-not (Test-Path $saved)) { Fail 'the timetable went with the program' }
+Say 'All good'

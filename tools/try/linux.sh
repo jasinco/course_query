@@ -1,0 +1,84 @@
+#!/bin/bash
+# Installs the packages for Linux as a user would, opens the planner from its desktop entry, and takes pictures of it.
+# For a computer that is thrown away afterwards (.github/workflows/package.yml):
+#
+#	tools/try/linux.sh dist shots
+#
+# It needs Xvfb, openbox, xdotool, imagemagick, desktop-file-utils and curl.
+set -euo pipefail
+dist=$(realpath "$1") shots=$(realpath -m "$2") here=$(dirname "$(realpath "$0")")
+[ -n "${CI:-}" ] || { echo "This installs packages and changes /etc/hosts. It is only for CI."; exit 1; }
+mkdir -p "$shots"
+status=http://127.0.0.1:8765/api/status
+say() { printf '\n== %s\n' "$*"; }
+fail() { echo "FAILED: $*"; import -window root "$shots/failed.png" || true; exit 1; }
+# until 100 COMMAND... tries for that many tenths of a second.
+until_() { local n=$1; shift; for _ in $(seq "$n"); do "$@" >/dev/null 2>&1 && return; sleep .1; done; return 1; }
+gone() { ! "$@"; }
+planner() { pgrep -x course-query; }
+
+# No test asks the school for anything: it finds the courses of today already there.
+echo '127.0.0.1 querycourse.ntust.edu.tw' | sudo tee -a /etc/hosts >/dev/null
+prepare() { mkdir -p "$1/course-query"; sed "s/NOW/$(date -Iseconds)/" "$here/courses.json" > "$1/course-query/latest.json"; }
+prepare "$HOME/.cache"
+
+say "Installing the .deb"
+sudo apt-get install -y "$dist"/course-query_*_amd64.deb
+desktop-file-validate /usr/share/applications/course-query.desktop
+course-query -version
+
+export DISPLAY=:99
+Xvfb :99 -screen 0 1400x960x24 >/dev/null 2>&1 &
+until_ 50 xdotool getdisplaygeometry || fail "no display"
+openbox >/dev/null 2>&1 &
+sleep 1
+
+say "Opening it from the applications menu"
+gtk-launch course-query
+until_ 200 curl -fs "$status" || fail "the planner does not answer"
+# The window has the class that the desktop entry names, or the taskbar shows it without its icon.
+window() { xdotool search --onlyvisible --class '^course-query$'; }
+until_ 200 window || fail "no window"
+sleep 6
+import -window root "$shots/linux.png"
+# A page that did not draw is one flat colour.
+colours=$(convert "$shots/linux.png" -crop 1000x600+200+200 -format %k info:)
+[ "$colours" -gt 50 ] || fail "the window is blank: $colours colours"
+echo "$colours colours in the window"
+
+say "Using the commands beside it"
+course-query search 測試 | tee /dev/stderr | grep -q CS1000301
+course-query plan add CS1000301
+sleep 2
+import -window root "$shots/linux-added.png"
+
+say "Opening it again brings up the same window"
+course-query
+[ "$(planner | wc -l)" = 1 ] || fail "two planners"
+
+say "Closing the window stops it"
+xdotool windowclose "$(window | tail -1)"
+until_ 100 gone planner || fail "still running after its window was closed"
+grep -q CS1000301 ~/.config/course-query/plan-1152.json || fail "the timetable was not saved"
+
+say "A port in use is explained"
+python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 & server=$!
+sleep 1
+gtk-launch course-query
+until_ 100 xdotool search --onlyvisible --name 臺科大課程查詢 || fail "no dialog"
+sleep 1
+import -window root "$shots/linux-port.png"
+kill $server; pkill -x course-query; until_ 50 gone planner
+
+say "Installing the archive for one user, without root"
+sudo apt-get remove -y course-query >/dev/null
+archive=$(ls "$dist"/course-query-*-linux-amd64.tar.gz)
+sh "$dist/install.sh" "$archive"
+~/.local/bin/course-query -version
+sh "$dist/install.sh" --uninstall
+[ ! -e ~/.local/bin/course-query ] || fail "the command is still there"
+[ -e ~/.config/course-query/plan-1152.json ] || fail "the timetable went with the program"
+
+say "Installing the .rpm on Fedora"
+docker run --rm -v "$dist:/dist:ro" fedora:latest sh -c 'dnf install -y /dist/course-query-*.x86_64.rpm >/tmp/log 2>&1 || { tail -20 /tmp/log; exit 1; }; course-query -version'
+say "All good"
