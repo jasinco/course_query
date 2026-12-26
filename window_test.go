@@ -1,0 +1,97 @@
+package main
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/apptest"
+)
+
+// The tests run inside the app, on a desktop that only exists in memory.
+func TestMain(m *testing.M) { os.Exit(apptest.Run(m)) }
+
+func portOf(t *testing.T, h http.Handler) int {
+	t.Helper()
+	server := httptest.NewServer(h)
+	t.Cleanup(server.Close)
+	u, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return port
+}
+
+func TestWindowShowsThePage(t *testing.T) {
+	apptest.Reset()
+	started := false
+	w := &window{port: 9000, start: func() error { started = true; return nil }}
+	win := w.open()
+	defer win.Close()
+	if err := w.fill(win); err != nil {
+		t.Fatal(err)
+	}
+	if got := win.Page().URL(); !started || got != "http://127.0.0.1:9000/" {
+		t.Errorf("started: %v, page: %q", started, got)
+	}
+	if got := apptest.Dialogs(); len(got) != 0 {
+		t.Errorf("unexpected dialogs: %+v", got)
+	}
+}
+
+func TestWindowExplainsAFailedDownload(t *testing.T) {
+	until := time.Date(2026, 12, 26, 14, 5, 0, 0, time.Local)
+	for name, c := range map[string]struct {
+		err  error
+		want string
+	}{
+		"too soon": {&tooSoon{until}, "14:05"},
+		"offline":  {errors.New("no such host"), "no such host"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			apptest.Reset()
+			w := &window{port: 9000, slow: true, start: func() error { return c.err }}
+			win := w.open()
+			defer win.Close()
+			if err := w.fill(win); !errors.Is(err, c.err) {
+				t.Errorf("got %v", err)
+			}
+			got := apptest.Dialogs()
+			if len(got) != 1 || got[0].Message == nil || !strings.Contains(got[0].Message.Detail, c.want) {
+				t.Fatalf("dialogs: %+v", got)
+			}
+			if u := win.Page().URL(); strings.HasPrefix(u, "http") {
+				t.Errorf("the page %s was opened without any courses", u)
+			}
+		})
+	}
+}
+
+func TestRunningPlannerIsRecognised(t *testing.T) {
+	planner := portOf(t, testStore(t).handler())
+	if got := running(planner); got != "1152" {
+		t.Errorf("a planner: got %q", got)
+	}
+	if got := running(portOf(t, http.NotFoundHandler())); got != "" {
+		t.Errorf("another program: got %q", got)
+	}
+	// Its window or tab would show other courses than the user asked for.
+	other := testStore(t)
+	other.semester = "1151"
+	if err := serve(other, planner, inBrowser); err == nil || !strings.Contains(err.Error(), "1152") {
+		t.Errorf("another semester: got %v", err)
+	}
+	if err := serve(testStore(t), planner, nowhere); err == nil || !strings.Contains(err.Error(), "-port") {
+		t.Errorf("a port in use: got %v", err)
+	}
+}

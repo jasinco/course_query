@@ -118,13 +118,14 @@ export async function send(p = plan(), semester = catalog().semester) {
   send();
 }
 function receive(p: Saved) {
-  const {codes, term} = plan(), moved = term && term !== p.semester;
+  // A browser or a window that has never shown a timetable before has nothing that could have been replaced.
+  const {codes, term} = plan(), moved = term && term !== p.semester, first = !term && !codes.length;
   rev = p.rev;
   stored = JSON.stringify([p.courses, p.wishes, p.required]);
   if (stored === mine(plan())) { setPlan(now => ({...now, term: p.semester})); flush(); return; }
   // All in one step: a timetable with the new semester and the old courses would be sent back at once.
   change({term: p.semester, codes: [...codes.filter(c => p.courses.includes(c)), ...p.courses.filter(c => !codes.includes(c))].sort((a, b) => p.courses.indexOf(a) - p.courses.indexOf(b)),
-    wish: p.wishes, must: p.required, ...(moved && {list: [], seen: false})}, moved ? `課表已換成 ${p.semester} 學期的` : '課表已在別處更新');
+    wish: p.wishes, must: p.required, ...(moved && {list: [], seen: false})}, moved ? `課表已換成 ${p.semester} 學期的` : first ? undefined : '課表已在別處更新');
 }
 
 /* ---- the user's comments and stars ---- */

@@ -1,5 +1,5 @@
 # make          build the page and the program
-# make run      build, then open the planner; options go in ARGS, such as make run ARGS="-semester 1151"
+# make run      build, then open the planner in its window; options go in ARGS, such as make run ARGS="-semester 1151"
 # make dev      work on the page: it updates in the browser with every saved change
 
 PORT ?= 8765

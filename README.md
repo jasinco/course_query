@@ -1,6 +1,6 @@
 # 臺科大課程查詢
 
-搜尋臺科大的課程、排課表，並安排志願序的小工具。在自己的電腦上執行，用瀏覽器操作。
+搜尋臺科大的課程、排課表，並安排志願序的小工具。在自己的電腦上執行，有自己的視窗，也可以改用瀏覽器。
 
 這是學生自製的非官方工具，**不會替你選課**。登記、志願序和結果都以學校的選課系統為準。
 
@@ -13,7 +13,9 @@
 ### 下載執行檔
 
 1. 到 [Releases](https://github.com/jasinco/course_query/releases) 下載符合你電腦的檔案並解壓縮。Apple 晶片的 Mac 選 `macos_arm64`，一般 Windows 電腦選 `windows_amd64`。
-2. 執行裡面的 `course-query`（Windows 是 `course-query.exe`）。
+2. 執行裡面的 `course-query`（Windows 是 `course-query.exe`），就會開啟視窗。
+
+視窗用系統內建的網頁元件顯示畫面。macOS 和 Windows 11 已經內建；Linux 要先安裝 WebKitGTK 6.0，Arch Linux 的套件是 `webkitgtk-6.0`，Debian 和 Ubuntu 是 `libwebkitgtk-6.0-4`，Fedora 是 `webkitgtk6.0`。Windows 10 沒有的話，可以安裝 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。找不到這個元件時，會改用瀏覽器開啟。
 
 這些檔案沒有付費的開發者簽章，所以第一次執行時系統可能會擋下來：
 
@@ -22,7 +24,7 @@
 
 ### 從原始碼執行
 
-需要 [Go](https://go.dev/dl/) 1.25、[Node.js](https://nodejs.org/) 22.12 和 [pnpm](https://pnpm.io/installation) 12 以上。
+需要 [Go](https://go.dev/dl/) 1.27.3、[Node.js](https://nodejs.org/) 22.12 和 [pnpm](https://pnpm.io/installation) 12 以上。
 
 ```sh
 git clone https://github.com/jasinco/course_query.git
@@ -40,9 +42,17 @@ pnpm --dir frontend build
 go run .
 ```
 
-兩種方式都會自動開啟瀏覽器到 <http://127.0.0.1:8765>。第一次執行要先下載課程資料，大約 20 秒。按 Ctrl+C 結束。
+兩種方式都會開啟視窗。第一次執行要先下載課程資料，大約 20 秒。
 
-程式停止回應時，開著的頁面會在下方提示。這段時間的修改會先留在瀏覽器，重新執行程式後自動存回。
+### 視窗與瀏覽器
+
+- **關閉視窗就會結束程式。** 視窗開著的時候，瀏覽器也可以用 <http://127.0.0.1:8765> 開啟同一份課表，兩邊的修改會同步。
+- **想一直用瀏覽器**，執行時加上 `-browser`，並在終端機按 Ctrl+C 結束。
+- **想讓程式留在背景**，用 `-open=false` 執行。之後再執行一次 `./course-query` 會開啟視窗，關掉視窗時背景的程式會繼續執行。
+- **匯出的 CSV** 會存到「下載」資料夾，並開啟那個資料夾。
+- **選單**：在 Windows 和 Linux 上按 Alt 或 F10 會顯示，可以縮放畫面、重新載入，或改用瀏覽器開啟。
+
+程式停止回應時，開著的頁面會在下方提示。這段時間的修改會先留在頁面裡，重新執行程式後自動存回。
 
 ## 功能
 
@@ -82,7 +92,8 @@ go run .
 | `go run .` | 開啟最新學期 |
 | `go run . -semester 1151` | 開啟指定學期（115 學年度第 1 學期） |
 | `go run . -port 9000` | 換一個連接埠 |
-| `go run . -open=false` | 不自動開啟瀏覽器 |
+| `go run . -browser` | 用瀏覽器開啟，不用視窗 |
+| `go run . -open=false` | 只在背景執行，不開啟視窗或瀏覽器 |
 | `go run . -download` | 在目前的資料夾產生 `courses.js`。在 `frontend/dist` 裡執行 `go run ../.. -download`，之後就可以直接點兩下那裡的 `index.html` 使用 |
 
 ## 命令列

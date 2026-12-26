@@ -1,6 +1,7 @@
 // Course-query serves a course search and timetable planner for NTUST.
 //
-//	course-query                    open the page; it downloads once a day, or when asked to
+//	course-query                    open the planner's window; it downloads once a day, or when asked to
+//	course-query -browser           use the browser instead of a window
 //	course-query -semester 1151     a particular semester
 //	course-query -download          write courses.js here, for opening the page beside it without a server
 //	course-query search 線性代數     commands that use the planner while it runs; see course-query help
@@ -9,6 +10,7 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -34,8 +36,9 @@ var version = "development"
 
 func main() {
 	semester := flag.String("semester", "", "such as 1152; the latest one if left out")
-	port := flag.Int("port", 8765, "port of the local page")
-	open := flag.Bool("open", true, "open the page in the browser")
+	port := flag.Int("port", usualPort, "port of the local page")
+	open := flag.Bool("open", true, "show the planner")
+	browser := flag.Bool("browser", false, "use the browser instead of a window")
 	download := flag.Bool("download", false, "write courses.js to the current folder and stop")
 	about := flag.Bool("version", false, "print the version and stop")
 	flag.Usage = func() { fmt.Fprint(flag.CommandLine.Output(), help) }
@@ -59,7 +62,17 @@ func main() {
 	if err == nil && *download {
 		err = s.export("courses.js")
 	} else if err == nil {
-		err = serve(s, *port, *open)
+		where := nowhere
+		if *open && *browser {
+			where = inBrowser
+		} else if *open {
+			where = inWindow
+			if why := noWindow(); why != "" {
+				log.Printf("%s, so the page opens in the browser", why)
+				where = inBrowser
+			}
+		}
+		err = serve(s, *port, where)
 	}
 	if err != nil {
 		log.Fatal(err)
@@ -158,23 +171,104 @@ func (s *store) export(path string) error {
 	return replaceFile(path, b)
 }
 
-func serve(s *store, port int, open bool) error {
+// place is where the user sees the page.
+type place int
+
+const (
+	nowhere place = iota // only served
+	inBrowser
+	inWindow
+)
+
+const usualPort = 8765
+
+func serve(s *store, port int, where place) error {
+	w := &window{port: port}
+	if where != nowhere {
+		if semester := running(port); semester != "" {
+			if s.semester != "" && s.semester != semester {
+				return fmt.Errorf("a planner for semester %s is already running on port %d; pick another port with -port", semester, port)
+			}
+			w.borrowed = true
+		}
+	}
+	if where == inWindow && !w.claim() {
+		log.Print("The window is already open")
+		return nil
+	}
+	if w.borrowed {
+		log.Printf("A planner is already running. Showing %s", w.url())
+		if where == inBrowser {
+			openBrowser(w.url())
+			return nil
+		}
+		leaveConsole()
+		return w.show()
+	}
+
 	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		return fmt.Errorf("%w\nIs it already running? Otherwise pick another port with -port", err)
 	}
-	if s.current.Load() == nil {
-		log.Print("Downloading the courses for the first time. This takes about 20 seconds...")
-		if _, err := s.refresh(); err != nil {
+	// Every open page keeps a connection, which has to end for the server to stop.
+	life, end := context.WithCancel(context.Background())
+	defer end()
+	server := &http.Server{Handler: s.handler(), BaseContext: func(net.Listener) context.Context { return life }}
+	start := func() error {
+		if s.current.Load() == nil {
+			log.Print("Downloading the courses for the first time. This takes about 20 seconds...")
+			if _, err := s.refresh(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if where != inWindow {
+		if err := start(); err != nil {
 			return err
 		}
+		log.Printf("Open %s  (Ctrl+C to stop)", w.url())
+		if where == inBrowser {
+			openBrowser(w.url())
+		}
+		return server.Serve(listener)
 	}
-	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
-	log.Printf("Open %s  (Ctrl+C to stop)", url)
-	if open {
-		openBrowser(url)
+
+	log.Printf("Serving %s until the window is closed", w.url())
+	w.slow = s.current.Load() == nil
+	w.start = func() error {
+		if err := start(); err != nil {
+			return err
+		}
+		go func() {
+			if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+				log.Fatal(err)
+			}
+		}()
+		return nil
 	}
-	return http.Serve(listener, s.handler())
+	leaveConsole()
+	err = w.show()
+	// What the page sent last, such as a comment, is still saved.
+	end()
+	last, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return errors.Join(err, server.Shutdown(last))
+}
+
+// running returns the semester of the planner that answers on this port, or "" if there is none.
+func running(port int) string {
+	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	reply, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/api/status", port))
+	if err != nil {
+		return ""
+	}
+	defer reply.Body.Close()
+	var now status
+	if json.NewDecoder(reply.Body).Decode(&now) != nil || !semesterForm(now.Semester) {
+		return ""
+	}
+	return now.Semester
 }
 
 func openBrowser(url string) {

@@ -24,6 +24,8 @@ If Go reports `no matching files found` for `frontend/dist/index.html`, build th
 
 A downloaded release starts with `./course-query -open=false` instead.
 
+Without `-open=false` the program opens a window, and stops when the user closes it. If a planner is already running on the port, the window shows that one, and closing it stops nothing.
+
 `GET /api` returns this file.
 
 **In a terminal, the same program is also a command-line client,** which takes care of URL encoding, `rev` and conflicts:

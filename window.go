@@ -1,0 +1,167 @@
+package main
+
+import (
+	_ "embed"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"runtime"
+
+	"github.com/egoist/mygo"
+	_ "github.com/egoist/mygo/locales/zh-Hant"
+)
+
+//go:embed assets/icon.png
+var icon []byte
+
+// The page's own colours, light and dark, so that the window does not flash before the page is drawn.
+const ground = "light-dark(#b4b8a9, #1c1f19)"
+
+// waiting is what the window shows during the first download.
+const waiting = `<!DOCTYPE html><html lang="zh-Hant-TW"><meta charset="utf-8"><title>臺科大課程查詢</title>
+<style>:root{color-scheme:light dark}body{margin:0;height:100vh;display:grid;place-content:center;text-align:center;gap:.5rem;
+background:light-dark(#b4b8a9,#1c1f19);color:light-dark(#2f342c,#dfe3d3);font:1rem/1.7 system-ui,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+h1{margin:0;font-size:1.5rem}p{margin:0}</style>
+<h1>正在下載課程資料</h1><p>第一次開啟大約需要 20 秒，請先不要關閉視窗。</p>`
+
+// window is the planner's own window. It shows the same page as a browser would, from the same address, so the API and
+// the commands work beside it.
+type window struct {
+	port     int
+	borrowed bool // the page comes from a planner that runs elsewhere, and goes on without this window
+	// start makes the page available. slow says that it takes a while. nil if a planner already runs.
+	start func() error
+	slow  bool
+}
+
+// noWindow says why no window can be shown on this computer, or "" if one can.
+func noWindow() string {
+	if runtime.GOOS == "linux" && os.Getenv("WAYLAND_DISPLAY") == "" && os.Getenv("DISPLAY") == "" {
+		return "There is no display"
+	}
+	if !mygo.WebViewAvailable() {
+		switch runtime.GOOS {
+		case "linux":
+			return "WebKitGTK 6.0 is not installed"
+		case "windows":
+			return "The WebView2 Runtime is not installed"
+		}
+		return "This system cannot show a page in a window"
+	}
+	return ""
+}
+
+// claim reports whether this program may open the window for its port. If one is open already, that one comes to the
+// front instead.
+func (w *window) claim() bool {
+	name := "course-query"
+	if w.port != usualPort {
+		name += fmt.Sprint("-", w.port)
+	}
+	mygo.App.SetName(name)
+	return mygo.App.RequestSingleInstanceLock()
+}
+
+// show opens the window and returns once the user has closed it, or once start has failed. It has to run on the main
+// goroutine.
+func (w *window) show() error {
+	mygo.App.SetVersion(version)
+	mygo.App.SetLanguages("zh-Hant")
+	mygo.App.SetMenu(w.menu())
+	failed := make(chan error, 1)
+	mygo.App.WhenReady(func() {
+		win := w.open()
+		go func() {
+			if err := w.fill(win); err != nil {
+				failed <- err
+				mygo.App.Quit()
+			}
+		}()
+	})
+	err := mygo.App.Run()
+	select {
+	case why := <-failed:
+		return errors.Join(err, why)
+	default: // closed by the user, perhaps before fill was done
+		return err
+	}
+}
+
+func (w *window) url() string { return fmt.Sprintf("http://127.0.0.1:%d/", w.port) }
+
+func (w *window) open() *mygo.Window {
+	win := mygo.NewWindow(mygo.WindowOptions{
+		Title: "臺科大課程查詢", Width: 1280, Height: 860, MinWidth: 360, MinHeight: 480,
+		StateKey: "main", BackgroundColor: ground, AutoHideMenuBar: true,
+		Page: mygo.PageOptions{ZoomControl: true},
+	})
+	if err := win.SetIcon(icon); err != nil {
+		log.Printf("Could not set the icon: %v", err)
+	}
+	// The page cannot tell where a file went, as a browser's own list of downloads would.
+	win.Page().OnDownloadDone(func(d *mygo.Download) {
+		if d.Err != nil {
+			log.Printf("Could not save %s: %v", d.Path, d.Err)
+			return
+		}
+		log.Printf("Saved %s", d.Path)
+		go mygo.Shell.ShowItemInFolder(d.Path)
+	})
+	mygo.App.OnSecondInstance(func([]string, string) {
+		go func() {
+			// The planner behind a borrowed page may have stopped. Starting afresh brings one of its own.
+			if w.borrowed && running(w.port) == "" {
+				mygo.App.Relaunch()
+				return
+			}
+			win.Restore()
+			win.Focus()
+		}()
+	})
+	return win
+}
+
+// fill puts the page in the window, once there is one.
+func (w *window) fill(win *mygo.Window) error {
+	if w.start != nil {
+		if w.slow {
+			win.Page().LoadHTML(waiting, "")
+		}
+		if err := w.start(); err != nil {
+			mygo.Dialog.Message(mygo.MessageOptions{Parent: win, Type: mygo.MessageError, Buttons: []string{"關閉"},
+				Message: "無法下載課程資料", Detail: remedy(err)})
+			return err
+		}
+	}
+	return win.Page().LoadURL(w.url())
+}
+
+// remedy says what to do about a first download that failed.
+func remedy(err error) string {
+	var early *tooSoon
+	if errors.As(err, &early) {
+		return fmt.Sprintf("為了不給學校網站太多負擔，%s 之後才能再試。請到時候重新開啟。", early.until.Local().Format("15:04"))
+	}
+	return fmt.Sprintf("請確認網路連線，過 10 分鐘再重新開啟。\n\n%v", err)
+}
+
+func (w *window) menu() *mygo.Menu {
+	return mygo.NewMenu([]*mygo.MenuItem{
+		{Role: mygo.RoleAppMenu},
+		{Label: "檔案", Submenu: []*mygo.MenuItem{
+			{Label: "用瀏覽器開啟", Accelerator: "CmdOrCtrl+Shift+O", Click: func(*mygo.MenuItem, *mygo.Window) {
+				go func() {
+					if err := mygo.Shell.OpenExternal(w.url()); err != nil {
+						log.Printf("Could not open the browser: %v", err)
+					}
+				}()
+			}},
+			mygo.Separator(),
+			{Role: mygo.RoleClose},
+		}},
+		{Role: mygo.RoleEditMenu},
+		{Role: mygo.RoleViewMenu},
+		{Role: mygo.RoleWindowMenu},
+	})
+}
