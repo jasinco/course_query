@@ -158,7 +158,7 @@ Token 像密碼一樣，只存在你的電腦裡（`~/.config/course-query/myntu
 **安裝到 Zen Browser：** 可以永久安裝。從 [Releases](https://github.com/jasinco/course_query/releases) 下載 `course-query-firefox.xpi`，或自己打包：
 
 ```sh
-cd plugins/firefox && zip -r ../../course-query.xpi .
+make plugin   # 產生 course-query.xpi
 ```
 
 到 `about:config` 把 `xpinstall.signatures.required` 設為 `false`，再把 `.xpi` 檔拖進瀏覽器視窗。這個設定會讓瀏覽器接受任何未簽署的外掛，之後安裝其他外掛時請留意來源。
@@ -200,9 +200,23 @@ cd plugins/firefox && zip -r ../../course-query.xpi .
 
 改好後執行 `make`（會先檢查型別），再重新啟動程式。
 
+### 打包
+
+```sh
+make package
+```
+
+`dist/` 裡就會有各平台的壓縮檔、Firefox 外掛和校驗碼，也就是 Release 上的那些檔案。版本號取自 git 標籤，也可以自己指定，或只打包需要的平台：
+
+```sh
+make package VERSION=v0.3.0 PLATFORMS="linux/amd64 windows/amd64"
+```
+
+只要外掛的話用 `make plugin`，會產生 `course-query.xpi`。
+
 ### 發佈新版本
 
-推送版本標籤後，GitHub Actions 會在 Linux、macOS 和 Windows 上測試，再編譯各平台的執行檔、打包外掛並建立 Release：
+推送版本標籤後，GitHub Actions 會在 Linux、macOS 和 Windows 上測試，再執行 `make package` 並建立 Release：
 
 ```sh
 git tag -m v0.2.0 v0.2.0
