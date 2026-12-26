@@ -57,7 +57,7 @@ func (p *Plan) check() error {
 	return nil
 }
 
-// planFiles keeps each semester's plan in its own JSON file.
+// planFiles keeps each semester's plan in its own JSON file, and the user's comments in another.
 type planFiles struct {
 	dir string
 	mu  sync.Mutex
@@ -141,6 +141,8 @@ type table struct {
 	courses []*Course // the planned courses that are in the catalog
 	rank    map[string]int
 	unknown []string
+
+	comments map[string]string // by course code
 }
 
 func (c *Catalog) lay(p *Plan) *table {

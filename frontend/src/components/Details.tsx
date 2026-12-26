@@ -6,6 +6,7 @@ import {inPlan, plan, rankOf, toggle, toggleWish} from '../plan';
 import {resetFilters} from '../search';
 import {call, grades, hour, setGrades, setToken, token, type Grades} from '../server';
 import {setView} from '../storage';
+import {CommentBox} from './Comment';
 import {conflict, Lines, Modal, Syllabus} from './parts';
 import {Week} from './Week';
 
@@ -81,6 +82,7 @@ function Info(props: {course: Course}) {
       <Show when={trouble()}>{t => <p class={t().class}>{t().text}</p>}</Show></div>
       <Week course={c()} warn={trouble()?.class === 'warn'} /></div>
     <dl class="num">
+      <Fact name="留言"><CommentBox code={code()} /></Fact>
       <Fact name="時間"><Show when={c().runs.length} fallback="未定"><Lines of={c().runs.map(r => `${say(r)} 節，${clock(r)}`)} /></Show></Fact>
       <Fact name="教室" when={c().room.length}>{c().room.join('、')}</Fact>
       <Fact name="學分">{`${c().credit} 學分，${c().req ?? ''}修，${c().term === '全' ? '全學年' : '半學年'}`}</Fact>
@@ -93,7 +95,7 @@ function Info(props: {course: Course}) {
       <Fact name="過去成績" when={LIVE}><div id="past"><Past code={code()} /></div></Fact>
     </dl>
     <div class="foot">
-      <button type="button" class="solid" data-act="toggle" data-code={code()} onClick={() => toggle(code())}>{inPlan(code()) ? '從課表移除' : '加入課表'}</button>
+      <button type="button" class="solid" autofocus data-act="toggle" data-code={code()} onClick={() => toggle(code())}>{inPlan(code()) ? '從課表移除' : '加入課表'}</button>
       <Syllabus course={c()} text="課程大綱" />
       <Show when={inPlan(code()) && !plan().must.includes(code())}><button type="button" class="link" data-act="wish" data-code={code()} onClick={() => toggleWish(code())}>{rankOf(code()) ? '移出志願序' : '排入志願'}</button></Show>
       <Show when={others()}><button type="button" class="link" data-act="same" data-code={code()} onClick={showOthers}>{`看同名的其他 ${others()} 班`}</button></Show>

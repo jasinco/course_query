@@ -1,5 +1,6 @@
 import {createSignal, createStore, flush} from 'solid-js';
 import {LIVE, asOf, catalog, deptName, read, setCatalog, type Source} from './catalog';
+import {commentOn, takeComments, unsent} from './comments';
 import {change, plan, setPlan, type Plan} from './plan';
 import {checkFilters, filters, rewind, setClassList} from './search';
 import {toast} from './toast';
@@ -123,12 +124,46 @@ function receive(p: Saved) {
   change({term: p.semester, codes: [...codes.filter(c => p.courses.includes(c)), ...p.courses.filter(c => !codes.includes(c))].sort((a, b) => p.courses.indexOf(a) - p.courses.indexOf(b)),
     wish: p.wishes, must: p.required, ...(moved && {list: [], seen: false})}, moved ? `課表已換成 ${p.semester} 學期的` : '課表已在別處更新');
 }
+
+/* ---- the user's comments ---- */
+/* They have a version of their own. The last text for a course wins, so nothing is ever refused for being old. */
+interface Comments { semester: string; rev: number; comments: Record<string, string> }
+let heard = '', telling = false, warned = false;
+const version = (semester: string, rev: number) => `${semester} ${rev}`;
+function hear(c: Comments) {
+  heard = version(c.semester, c.rev);
+  takeComments(c.comments);
+}
+export async function sendComments() {
+  if (!LIVE || telling || !heard) return;
+  telling = true;
+  try {
+    while (unsent.size) {
+      const [code] = unsent, text = commentOn(code), {ok, data} = await call<Comments>(`comments/${code}`, 'PUT', {text});
+      if (!ok) throw new Error(data.error);
+      if (commentOn(code) === text) unsent.delete(code);
+      hear(data);
+      warned = false;
+    }
+  } catch (e) { // watch() tries again
+    console.warn(e);
+    if (!warned && !(e instanceof TypeError)) toast('留言沒有存進電腦，只留在這個瀏覽器裡');
+    warned = true;
+  }
+  telling = false;
+}
+
 async function watch() {
   if (pulling() || sending || document.visibilityState !== 'visible') return;
   try {
-    const {ok, data: now} = await call<{asof: string; semester: string; planRev: number}>('status');
+    const {ok, data: now} = await call<{asof: string; semester: string; planRev: number; commentsRev: number}>('status');
     if (!ok || pulling() || sending) return;
     if (now.asof !== catalog().asof || now.semester !== catalog().semester) await renew();
+    if (!telling && heard !== version(now.semester, now.commentsRev)) {
+      const {ok, data} = await call<Comments>('comments');
+      if (ok && !telling) hear(data);
+    }
+    sendComments();
     if (now.planRev !== rev || plan().term !== catalog().semester) {
       const {ok, data: p} = await call<Saved>('plan');
       if (!ok || sending) return;

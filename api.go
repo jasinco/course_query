@@ -24,10 +24,11 @@ type courseView struct {
 	Wish      int      `json:"wish,omitempty"`
 	Clashes   []string `json:"clashes"`
 	CanBackUp bool     `json:"canBackUp,omitempty"`
+	Comment   string   `json:"comment,omitempty"`
 }
 
 func (t *table) view(c *Course) courseView {
-	return courseView{c, c.level(), c.left(), t.has(c.Code), t.rank[c.Code], t.clashes(c), t.canBackUp(c)}
+	return courseView{c, c.level(), c.left(), t.has(c.Code), t.rank[c.Code], t.clashes(c), t.canBackUp(c), t.comments[c.Code]}
 }
 
 // planView is the plan with its outcome. Sending it back with changed courses or wishes is a valid update.
@@ -37,8 +38,9 @@ type planView struct {
 	Details []courseView `json:"details"`
 }
 
-func (c *Catalog) view(p *Plan) planView {
+func (c *Catalog) view(p *Plan, comments map[string]string) planView {
 	t := c.lay(p)
+	t.comments = comments
 	v := planView{p, t.summary(), []courseView{}}
 	for _, course := range t.courses {
 		v.Details = append(v.Details, t.view(course))
@@ -51,6 +53,7 @@ type status struct {
 	AsOf        string            `json:"asof"`
 	Courses     int               `json:"courses"`
 	PlanRev     int               `json:"planRev"`
+	CommentsRev int               `json:"commentsRev"`
 	Refreshing  bool              `json:"refreshing"`
 	NextRefresh *time.Time        `json:"nextRefresh"` // null if one is allowed now
 	Files       map[string]string `json:"files"`
@@ -62,8 +65,12 @@ func (s *store) status() (*status, error) {
 	if err != nil {
 		return nil, err
 	}
-	now := &status{Semester: c.Semester, AsOf: c.AsOf, Courses: len(c.Courses), PlanRev: p.Rev,
-		Files: map[string]string{"courses": s.path, "plan": s.plans.path(c.Semester)}}
+	said, err := s.plans.comments(c.Semester)
+	if err != nil {
+		return nil, err
+	}
+	now := &status{Semester: c.Semester, AsOf: c.AsOf, Courses: len(c.Courses), PlanRev: p.Rev, CommentsRev: said.Rev,
+		Files: map[string]string{"courses": s.path, "plan": s.plans.path(c.Semester), "comments": s.plans.commentsPath(c.Semester)}}
 	if s.busy.TryLock() {
 		if until := s.throttle.Until; time.Now().Before(until) {
 			now.NextRefresh = &until
@@ -128,6 +135,8 @@ func (s *store) handler() http.Handler {
 	mux.HandleFunc("GET /api/courses/{code}", s.getCourse)
 	mux.HandleFunc("GET /api/plan", s.getPlan)
 	mux.HandleFunc("PUT /api/plan", s.putPlan)
+	mux.HandleFunc("GET /api/comments", s.getComments)
+	mux.HandleFunc("PUT /api/comments/{code}", s.putComment)
 	mux.HandleFunc("POST /api/refresh", s.postRefresh)
 	mux.HandleFunc("POST /api/classes/{dept}/{year}", s.postClass)
 	mux.HandleFunc("GET /api/grades", s.getGrades)
@@ -160,18 +169,23 @@ func local(next http.Handler) http.Handler {
 	})
 }
 
-// lookup returns the current courses and the plan for them.
-func (s *store) lookup(w http.ResponseWriter) (*Catalog, *Plan, bool) {
+// lookup returns the current courses, and the plan and the comments for them.
+func (s *store) lookup(w http.ResponseWriter) (*Catalog, *Plan, map[string]string, bool) {
 	c := s.current.Load()
 	p, err := s.plans.load(c.Semester)
+	said := &Comments{}
+	if err == nil {
+		said, err = s.plans.comments(c.Semester)
+	}
 	if err != nil {
 		refuse(w, http.StatusInternalServerError, err)
+		return nil, nil, nil, false
 	}
-	return c, p, err == nil
+	return c, p, said.Comments, true
 }
 
 func (s *store) getCourses(w http.ResponseWriter, r *http.Request) {
-	c, p, ok := s.lookup(w)
+	c, p, comments, ok := s.lookup(w)
 	if !ok {
 		return
 	}
@@ -181,6 +195,7 @@ func (s *store) getCourses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := c.lay(p)
+	t.comments = comments
 	hits := c.search(q, t)
 	list := []courseView{}
 	for _, course := range hits[min(q.offset, len(hits)):min(q.offset+q.limit, len(hits))] {
@@ -190,7 +205,7 @@ func (s *store) getCourses(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *store) getCourse(w http.ResponseWriter, r *http.Request) {
-	c, p, ok := s.lookup(w)
+	c, p, comments, ok := s.lookup(w)
 	if !ok {
 		return
 	}
@@ -199,20 +214,31 @@ func (s *store) getCourse(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusNotFound, fmt.Errorf("no course %s in semester %s", r.PathValue("code"), c.Semester))
 		return
 	}
-	reply(w, http.StatusOK, c.lay(p).view(course))
+	t := c.lay(p)
+	t.comments = comments
+	reply(w, http.StatusOK, t.view(course))
 }
 
 func (s *store) getPlan(w http.ResponseWriter, _ *http.Request) {
-	if c, p, ok := s.lookup(w); ok {
-		reply(w, http.StatusOK, c.view(p))
+	if c, p, comments, ok := s.lookup(w); ok {
+		reply(w, http.StatusOK, c.view(p, comments))
 	}
 }
 
-func (s *store) putPlan(w http.ResponseWriter, r *http.Request) {
+// readBody reads the JSON that was sent into body, or refuses the request.
+func readBody(w http.ResponseWriter, r *http.Request, body any) bool {
 	if kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); kind != "application/json" {
 		refuse(w, http.StatusUnsupportedMediaType, errors.New("Content-Type must be application/json"))
-		return
+		return false
 	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(body); err != nil {
+		refuse(w, http.StatusBadRequest, fmt.Errorf("unreadable JSON: %w", err))
+		return false
+	}
+	return true
+}
+
+func (s *store) putPlan(w http.ResponseWriter, r *http.Request) {
 	// Pointers, so that a forgotten field is an error and not an empty timetable.
 	var body struct {
 		Semester        *string
@@ -220,8 +246,7 @@ func (s *store) putPlan(w http.ResponseWriter, r *http.Request) {
 		Courses, Wishes *[]string
 		Required        []string // may be left out
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
-		refuse(w, http.StatusBadRequest, fmt.Errorf("unreadable JSON: %w", err))
+	if !readBody(w, r, &body) {
 		return
 	}
 	if body.Semester == nil || body.Rev == nil || body.Courses == nil || body.Wishes == nil {
@@ -238,14 +263,19 @@ func (s *store) putPlan(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, err)
 		return
 	}
+	said, err := s.plans.comments(c.Semester)
+	if err != nil {
+		refuse(w, http.StatusInternalServerError, err)
+		return
+	}
 	saved, err := s.plans.save(next)
 	switch {
 	case errors.Is(err, errStale):
-		reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "plan": c.view(saved)})
+		reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "plan": c.view(saved, said.Comments)})
 	case err != nil:
 		refuse(w, http.StatusInternalServerError, err)
 	default:
-		reply(w, http.StatusOK, c.view(saved))
+		reply(w, http.StatusOK, c.view(saved, said.Comments))
 	}
 }
 

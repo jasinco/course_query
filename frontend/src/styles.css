@@ -30,7 +30,7 @@ body{margin:0;background:var(--sheet);color:var(--ink);font:15px/1.5 var(--sans)
 body[data-view=board]{background:var(--wall)}
 h1,h2,h3,h4,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
 h1,h2,h3,h4{font-size:17px;font-weight:700;line-height:1.3;letter-spacing:-.01em;text-wrap:balance}
-button,input{font:inherit;color:inherit}
+button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
 ::selection{background:var(--matcha);color:var(--on-glaze)}
 :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
@@ -142,7 +142,14 @@ body:has(.panel:popover-open) :is(#top,#board,#list,#more,#tabs){pointer-events:
 .seat span{font:400 12px/1.5 var(--mono);letter-spacing:-.03em;word-spacing:-.3em}
 .seat i{display:block;height:3px;margin-top:5px;background:linear-gradient(var(--ink),var(--ink)) 0 0/calc(var(--part)*100%) 100% no-repeat var(--line)}
 .full strong{color:var(--red)}.full i{background:var(--red)}
-#list .sy{background:none;font-size:14px;min-height:44px;padding:0 8px;margin-inline:-6px;color:var(--soft);text-underline-offset:5px}#list .sy:hover{color:var(--ink);text-decoration:underline}
+#list .more{display:grid;margin-inline:-6px}
+#list .more .link{min-height:32px;padding:0 8px;background:none;color:var(--soft);text-underline-offset:5px}#list .more .link:hover{color:var(--ink);text-decoration:underline}
+/* The user's own words, on a slip of a lighter shade. */
+.comment{display:flex;gap:9px;width:100%;margin-top:8px;padding:6px 11px 7px;border:0;border-radius:6px;background:var(--field);color:var(--ink);font-size:14px;font-weight:500;line-height:1.45;text-align:start;transition:background .15s}
+.comment .icon{width:16px;height:16px;margin-top:3px}
+.comment span{white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.comment:hover,textarea.comment:focus{background:var(--field-on)}
+textarea.comment{display:block;min-height:34px;max-height:180px;field-sizing:content;resize:none;scrollbar-width:thin}textarea.comment::placeholder{color:var(--soft);opacity:1;font-weight:400}
 .add{width:44px;height:44px;border-radius:var(--r);display:grid;place-items:center;background:var(--field);transition:background .15s,color .15s,scale .2s var(--out)}
 #list li:is(:hover,:focus-within) .add,.add:hover{background:var(--strong);color:var(--on-strong)}
 .add:active{scale:.92}
@@ -186,11 +193,14 @@ body:has(.panel:popover-open) :is(#top,#board,#list,#more,#tabs){pointer-events:
 .c[aria-pressed=true]{background:var(--tried)}
 .c:focus-visible{z-index:3}
 /* A course covers its tiles and the gaps between them. */
-.k{z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:7px 9px;border-radius:6px;overflow:hidden;overflow-wrap:anywhere;font-size:14px;line-height:1.3;font-weight:700;letter-spacing:-.01em;text-align:start;transition:filter .2s}
+.k{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:7px 9px;border-radius:6px;overflow:hidden;overflow-wrap:anywhere;font-size:14px;line-height:1.3;font-weight:700;letter-spacing:-.01em;text-align:start;transition:filter .2s}
 .k span,.ghost span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:calc(var(--s)*2 - 1);overflow:hidden;text-wrap:balance}
 .k small{display:none;font-size:12.5px;font-weight:500;line-height:1.35;letter-spacing:0;opacity:.85}
 .k.tall span{-webkit-line-clamp:calc(var(--s)*2 - 3)}.k.tall small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .k:hover{filter:brightness(1.08)}
+/* The mark of a comment has the last line of a small block to itself, or the end of the only one. */
+.k.said:not(.tall,.one) span{-webkit-line-clamp:calc(var(--s)*2 - 2)}.k.said.one{padding-right:22px}
+.k.said::after{content:"";position:absolute;right:6px;bottom:6px;width:13px;height:12px;background:currentColor;clip-path:polygon(0 0,100% 0,100% 72%,52% 72%,22% 100%,22% 72%,0 72%)}.k:is(.alt,.slim).said::after{right:calc(50% - 6.5px)}#grid.free .k::after{display:none}
 .k em{font-style:normal;font-weight:800;margin-inline-end:6px}
 .k.clash{padding-inline:7px;box-shadow:inset 0 0 0 3px var(--ember)}
 .k.slim{align-items:center;padding-inline:3px;font-size:12px;line-height:1.25;text-align:center;box-shadow:inset 0 0 0 2px var(--ember)}.k.slim em{display:block;margin:0}
@@ -214,7 +224,7 @@ body:has(.panel:popover-open) :is(#top,#board,#list,#more,#tabs){pointer-events:
 #plan summary:hover,#plan summary:hover h3{color:var(--ink)}#plan summary:hover h3{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
 #mustn{font:400 12px/1 var(--mono)}
 #plan li{display:flex;gap:16px;align-items:center;padding:9px 0;box-shadow:inset 0 1px var(--line)}#plan li:last-child{box-shadow:inset 0 1px var(--line),inset 0 -1px var(--line)}
-#plan li>.open,#plan li>span{flex:1;text-align:start}
+#plan .what{flex:1}#plan .open{display:block;width:100%;text-align:start}
 #plan b{font-weight:600}#plan .open:hover b{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px}
 #plan .open .num{display:block;font-size:14px;color:var(--soft);word-break:keep-all;overflow-wrap:anywhere}
 #plan #ranked li{position:relative;scroll-margin:8px 0 84px}
@@ -232,7 +242,7 @@ dialog::backdrop{background:rgb(21 23 18/.66)}
 .band h3{font-size:34px;font-weight:800;line-height:1.12;letter-spacing:-.035em}
 #info .band{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}#info .band .meta{margin-top:10px;font-size:14px}#info .band .warn,#info .band .spare{margin-top:8px}
 #info dl{display:grid;grid-template-columns:auto minmax(0,1fr);margin:20px 32px}
-#info dt,#info dd{padding:10px 0;border-top:1px solid var(--line)}#info dt{padding-right:32px;color:var(--soft)}
+#info .comment{margin:-3px 0}#info dt,#info dd{padding:10px 0;border-top:1px solid var(--line)}#info dt{padding-right:32px;color:var(--soft)}
 #info .foot{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 32px 24px;background:var(--sheet)}
 #info .foot .link{min-height:44px;font-size:15px}
 #past b{font-weight:700}#past p{color:var(--soft)}#past a{color:inherit;text-underline-offset:4px}#past .link{min-height:36px;margin-top:-6px}
@@ -257,7 +267,7 @@ dialog::backdrop{background:rgb(21 23 18/.66)}
   #top{flex-wrap:wrap;padding:12px 32px}#top h1{margin-right:auto}#search{order:1;flex-basis:100%}
   #board{padding-inline:max(32px,50vw - 380px)}}
 /* Fingers need more room than a mouse. */
-@media(max-width:1039px),(pointer:coarse){.link,#show,#edit button,#clash button,.chip,.acts .link{min-height:44px}.choose{height:44px;background-position:right 8px top 20px,right 4px top 20px,0 0}.unpick{width:44px;max-height:44px}.choose.on{padding-right:44px}.choices [role=option]{min-height:44px;padding-block:10px}}
+@media(max-width:1039px),(pointer:coarse){.link,#list .more .link,textarea.comment,button.comment,#show,#edit button,#clash button,.chip,.acts .link{min-height:44px}.choose{height:44px;background-position:right 8px top 20px,right 4px top 20px,0 0}.unpick{width:44px;max-height:44px}.choose.on{padding-right:44px}.choices [role=option]{min-height:44px;padding-block:10px}.comment{padding-block:11px}}
 /* On a phone the filters slide sideways, so that courses are on the first screen. */
 @media(max-width:560px){
   #top{padding:10px 16px 12px}#top h1{font-size:17px}
@@ -268,11 +278,11 @@ dialog::backdrop{background:rgb(21 23 18/.66)}
   /* The panel comes up from the bottom edge, where a thumb reaches it. */
   .panel{inset:auto 0 0;width:100%;max-width:none;max-height:78dvh;border-radius:var(--r) var(--r) 0 0;padding-bottom:env(safe-area-inset-bottom)}
   #head h2{font-size:16px}#head h2 b{font-size:50px}
-  #list li{grid-template-columns:minmax(0,1fr) 44px;gap:0 14px;padding:14px 12px}#list .add{grid-area:1/2;align-self:start}#list .sy{grid-area:2/2;margin:0 -4px}
+  #list li{grid-template-columns:minmax(0,1fr) 44px;gap:0 14px;padding:14px 12px}#list .add{grid-area:1/2;align-self:start}#list .more{grid-area:2/1/auto/-1;justify-self:end;display:flex;margin:0 -8px 0 0}
   #list .seat{grid-area:2/1;width:auto;display:flex;align-items:center;gap:10px;text-align:start}#list .seat strong{font-size:14px}.seat i{flex:0 1 64px;margin:0}
   .seal i{width:33px;height:33px;font-size:23px}#board .some h2{gap:0}#board header{column-gap:11px}#sum{font-size:16px}#sum b{font-size:92px;height:68px;line-height:68px}#board h2{font-size:28px}
   #grid{--row:38px}#grid .p{padding:0;justify-content:center}#grid .p span{display:none}
-  #board .k,.ghost{font-size:12px;line-height:1.25;padding:5px}#board .k span{-webkit-line-clamp:calc(var(--s)*2)}#board .k small{display:none}#board .k.alt{padding-inline:0}.k em{margin-inline-end:3px}
+  #board .k,.ghost{font-size:12px;line-height:1.25;padding:5px}#board .k:not(.said) span{-webkit-line-clamp:calc(var(--s)*2)}#board .k small{display:none}#board .k.alt{padding-inline:0}.k em{margin-inline-end:3px}
   .band{padding:22px 20px}.band h3{font-size:28px}.week{width:62px;height:auto}#info dl{margin:14px 20px}#info dt{padding-right:20px}#info .foot{padding:12px 20px 16px}#paste .body{padding:18px 20px 20px}
   .acts{gap:14px}#plan .open .num{font-size:13.5px}}
 @media(min-width:1040px){

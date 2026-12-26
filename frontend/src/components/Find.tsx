@@ -6,6 +6,7 @@ import {glaze, inPlan, rankOf, toggle} from '../plan';
 import {activeClass, anyFilter, classKey, countOf, elsewhere, filters, flipDim, free, hits, narrow, otherLevel, pickGroup, pickLevel, pickYear, resetFilters, setPointed, showMore, shown} from '../search';
 import {asking, className, grades, hour, pull, pulling} from '../server';
 import {Choose, type Choice} from './Choose';
+import {commenting} from './Comment';
 import {conflict, Syllabus} from './parts';
 
 /** The seal of the page: the first character of 課程. */
@@ -109,6 +110,7 @@ const gpa = (code: string) => { const g = grades[code]; return g?.sameTeacher ? 
 function Row(props: {course: Course}) {
   const code = () => props.course.code, on = () => inPlan(code());
   const trouble = createMemo(() => free() ? null : conflict(props.course));
+  const {Text, Start} = commenting(code);
   const tags = () => [...(props.course.closed ? ['不開放自選'] : []), ...props.course.tags];
   return <li data-code={code()} onPointerOver={() => setPointed(code())} onFocusIn={() => setPointed(code())}>
     <div class="what">
@@ -117,9 +119,10 @@ function Row(props: {course: Course}) {
         <span class="meta"><span class="code">{code()}</span>{`　${props.course.teacher || '教師未定'}　${deptName(props.course.dept)}`}</span></button>
       <Show when={trouble()}>{t => <div class={t().class}>{t().text}</div>}</Show>
       <Show when={rankOf(code()) || tags().length}><div class="tags"><Show when={rankOf(code())}>{no => <span class="tag glaze hue num" style={glaze(code())}>{`志願 ${no()}`}</span>}</Show><For each={tags()}>{tag => <span class="tag">{tag}</span>}</For></div></Show>
+      <Text />
     </div>
     <Seats course={props.course} />
-    <Syllabus course={props.course} text="大綱" class="sy" />
+    <div class="more"><Syllabus course={props.course} text="大綱" /><Start /></div>
     <button type="button" class="add" data-act="toggle" data-code={code()} aria-pressed={on() ? 'true' : 'false'} aria-label={`${on() ? '從課表移除' : '加入課表'} ${props.course.name}`} onClick={() => toggle(code())}>
       <Tick d={on() ? 'M3 9.5l4 4 8-9' : 'M9 2v14M2 9h14'} /></button>
   </li>;

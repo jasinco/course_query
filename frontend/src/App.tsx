@@ -5,11 +5,12 @@ import {Find, Mark, Top} from './components/Find';
 import {ImportDialog} from './components/ImportDialog';
 import {Modal} from './components/parts';
 import {catalog, found} from './catalog';
+import {comments} from './comments';
 import {framed, importFile, openImport, setFramed, syllabus} from './dialogs';
 import {HEAD} from './import';
 import {plan, planned} from './plan';
 import {activeClass, classKey, setFree} from './search';
-import {className, findClass, send} from './server';
+import {className, findClass, send, sendComments} from './server';
 import {setView, state, store, view, type View} from './storage';
 import {message, setMessage} from './toast';
 
@@ -38,6 +39,7 @@ function Planner() {
   createEffect(() => view(), v => { document.body.dataset.view = v; });
   createEffect(() => JSON.stringify(state()), store);
   createEffect(() => ({now: plan(), semester: catalog().semester}), ({now, semester}) => { send(now, semester); });
+  createEffect(() => comments(), () => { const soon = setTimeout(sendComments, 400); return () => clearTimeout(soon); });
   createEffect(() => planned().length, n => { if (!n) setFree(false); });
   createEffect(() => ({key: activeClass() ? '' : classKey(), name: className(), data: catalog()}), ({key, name}) => {
     const stop = new AbortController();
@@ -55,7 +57,7 @@ function Planner() {
       if ((e.target as Element).id !== 'ptext' && HEAD.test(text)) { e.preventDefault(); openImport(text); }
     }, {signal});
     addEventListener('keydown', e => {
-      if (e.key !== '/' || (e.target as Element).tagName === 'INPUT' || document.querySelector('dialog[open],:popover-open')) return;
+      if (e.key !== '/' || /INPUT|TEXTAREA/.test((e.target as Element).tagName) || document.querySelector('dialog[open],:popover-open')) return;
       e.preventDefault();
       setView('find');
       requestAnimationFrame(() => { const q = document.getElementById('q') as HTMLInputElement; q.focus(); q.select(); });

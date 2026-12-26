@@ -300,6 +300,7 @@ func (c *command) show(codes []string) error {
 			{"credits", strings.Join(strings.Fields(number(o.Credit)+" "+terms[o.Req]+" "+terms[o.Term]), ", ")}, {"dimension", o.Dim},
 			{"seats", fmt.Sprintf("%s; %s registered, limit %s (first round %s)", seats(o.Course), number(o.Enrolled), limit(o.Cap), limit(o.Cap0))},
 			{"labels", strings.Join(o.Tags, ", ")}, {"notes", strings.Join(o.Note, " / ")}, {"status", o.marks()},
+			{"comment", strings.ReplaceAll(o.Comment, "\n", " / ")},
 		} {
 			if line[1] != "" {
 				c.say("  %-10s%s", line[0], line[1])

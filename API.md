@@ -43,6 +43,8 @@ Use `./course-query` for a downloaded release and `go run .` in the project fold
 | `GET /api/courses/{code}` | One course |
 | `GET /api/plan` | The timetable, its credits, clashes and backups |
 | `PUT /api/plan` | Replace the timetable |
+| `GET /api/comments` | What the user has written about courses |
+| `PUT /api/comments/{code}` | Replace the comment on one course |
 | `POST /api/classes/{dept}/{year}` | The courses that the school lists for one class |
 | `GET /api/grades` | Past grades that are already saved |
 | `POST /api/grades/{code}` | Past grades of one course, from myNTUST |
@@ -98,6 +100,7 @@ Text fields and lists that are empty are left out, except `clashes`. A missing n
 | `planned`, `wish` | Whether it is in the timetable, and its rank there if it is a ranked choice |
 | `clashes` | Codes of planned courses at the same time, not counting two ranked choices |
 | `canBackUp` | `true` if it could join the ranking as an alternative to a ranked choice |
+| `comment` | What the user wrote about it for themselves (留言). Not to be confused with `note`, which is from the school |
 
 ## Search: `GET /api/courses`
 
@@ -129,6 +132,7 @@ curl -sG http://127.0.0.1:8765/api/courses --data-urlencode 'q=線性代數'
 ```
 
 The answer is `{"semester", "asof", "total", "offset", "courses": [...]}`. `total` counts every match, not only this page.
+
 
 ## Timetable: `GET /api/plan`
 
@@ -180,6 +184,18 @@ The answer is the new timetable, in the form above. **Check `summary.clashes` an
 | 415 | The `Content-Type` is not `application/json` |
 
 An open page shows the change within about 3 seconds.
+
+## Comments: `GET /api/comments`
+
+The user can write a private comment (留言) on any course, planned or not:
+
+```json
+{"semester": "1152", "rev": 3, "comments": {"CS1006302": "開學前問加簽"}}
+```
+
+`PUT /api/comments/CS1006302` with `{"text": "..."}` replaces one, and `""` removes it. The answer has the form above. A comment has at most 500 characters. Changing the timetable does not change the comments.
+
+**These are the user's own words:** write, change or remove one only if they ask for it, and do not pass them on to other sites or people.
 
 ## Courses for one year: `POST /api/classes/{dept}/{year}`
 
@@ -243,17 +259,18 @@ Downloads are at least 10 minutes apart. After failures the wait grows to at mos
 ```json
 {
   "semester": "1152", "asof": "2026-12-24T15:23:01+08:00", "courses": 2014,
-  "planRev": 7, "refreshing": false, "nextRefresh": null,
+  "planRev": 7, "commentsRev": 3, "refreshing": false, "nextRefresh": null,
   "files": {
     "courses": "/home/you/.cache/course-query/latest.json",
-    "plan": "/home/you/.config/course-query/plan-1152.json"
+    "plan": "/home/you/.config/course-query/plan-1152.json",
+    "comments": "/home/you/.config/course-query/comments-1152.json"
   }
 }
 ```
 
 `semester` is the school year and the semester: `1152` is year 115, semester 2, and `H` is summer. `nextRefresh` is `null` if a refresh is allowed now.
 
-`files` are the JSON files behind the API. They can be read while the program is not running: the first has the form of `GET /api/catalog`, the second holds `semester`, `rev`, `courses`, `wishes` and `required`. Change the timetable through the API and not in the file, or an open page may miss it.
+`files` are the JSON files behind the API. They can be read while the program is not running: the first has the form of `GET /api/catalog`, the second holds `semester`, `rev`, `courses`, `wishes` and `required`, and the third is the answer of `GET /api/comments`. Change them through the API and not in the files, or an open page may miss it.
 
 ## Access
 

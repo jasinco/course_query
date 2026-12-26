@@ -1,10 +1,12 @@
 import {createMemo, For, Show, type Element} from 'solid-js';
 import {courseOf, fmt, nameOf, type Course} from '../catalog';
+import {commentOn} from '../comments';
 import {openImport, setDetail} from '../dialogs';
 import {sayAll} from '../periods';
 import {copy, glaze, outcome, plan, planned, rankClashing, rankOf, shared, toggle, toggleWish, unranked, wipe} from '../plan';
 import {filters, free, hits, rewind, setFree} from '../search';
 import {setView} from '../storage';
+import {commenting} from './Comment';
 import {Grid} from './Grid';
 import {Wishes} from './Wishes';
 
@@ -14,10 +16,11 @@ export function Line(props: {code: string; class?: Record<string, boolean>; shif
     const over = outcome().backup.get(c.code);
     return !over ? '' : rankOf(over.code) ? `　志願 ${rankOf(over.code)} 的備選` : `　已有${over.name}`;
   };
-  return <li class={props.class} style={{transform: props.shift}}>{props.before}
+  const {Text, Start} = commenting(() => props.code);
+  return <li class={props.class} style={{transform: props.shift}}>{props.before}<div class="what">
     <Show when={courseOf(props.code)} fallback={<span>{`${props.code} 不在這份課程資料中`}</span>}>{c =>
-      <button type="button" class="open" data-act="info" data-code={props.code} onClick={() => setDetail(props.code)}><b>{c().name}</b><span class="num"><span class="code">{props.code}</span>{`　${c().when}　${c().credit} 學分${backup(c())}`}</span></button>}</Show>
-    <div class="acts">{props.extra}<button type="button" class="link" data-act="toggle" data-code={props.code} aria-label={`移除 ${nameOf(props.code)}`} onClick={() => toggle(props.code)}>移除</button></div>
+      <button type="button" class="open" data-act="info" data-code={props.code} onClick={() => setDetail(props.code)}><b>{c().name}</b><span class="num"><span class="code">{props.code}</span>{`　${c().when}　${c().credit} 學分${backup(c())}`}</span></button>}</Show><Text /></div>
+    <div class="acts"><Start hidden={!!commentOn(props.code)} />{props.extra}<button type="button" class="link" data-act="toggle" data-code={props.code} aria-label={`移除 ${nameOf(props.code)}`} onClick={() => toggle(props.code)}>移除</button></div>
   </li>;
 }
 

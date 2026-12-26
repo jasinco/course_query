@@ -1,5 +1,6 @@
 import {createMemo, For, onSettled} from 'solid-js';
 import type {Course} from '../catalog';
+import {commentOn} from '../comments';
 import {setDetail} from '../dialogs';
 import {DAYNAME, PERIODS, slotAt, TIMES, type Run, type Slot} from '../periods';
 import {clashes, fresh, glaze, joins, planned, rankOf} from '../plan';
@@ -76,8 +77,8 @@ export function Grid() {
         onPointerDown={e => press(e, slot)} onPointerOver={() => { if (paint !== null) setSlots([slot], paint); }} onClick={e => { if (!mouse || e.detail === 0) flipSlots([slot]); }} />;
     }}</For>}</For>
     <For each={blocks()} keyed={b => b.key}>{b =>
-      <button type="button" class={['k', 'glaze', {hue: b().no > 0, tall: b().b - b().a > 1 && b().width === 100, slim: b().width < 40 && !b().alt, new: fresh().has(b().c.code), clash: b().clash, alt: b().alt}]} data-act="info" data-code={b().c.code} inert={free()}
-        title={`${b().no ? `志願 ${b().no}　` : ''}${b().c.name}　${b().c.teacher}`} aria-label={b().alt ? `志願 ${b().no} ${b().c.name}` : undefined}
+      <button type="button" class={['k', 'glaze', {hue: b().no > 0, tall: b().b - b().a > 1 && b().width === 100, slim: b().width < 40 && !b().alt, new: fresh().has(b().c.code), clash: b().clash, alt: b().alt, said: !!commentOn(b().c.code), one: b().b === b().a}]} data-act="info" data-code={b().c.code} inert={free()}
+        title={`${b().no ? `志願 ${b().no}　` : ''}${b().c.name}　${b().c.teacher}${commentOn(b().c.code) && `\n留言：${commentOn(b().c.code)}`}`} aria-label={b().alt ? `志願 ${b().no} ${b().c.name}` : undefined}
         style={{...area(b()), ...glaze(b().c.code), '--s': b().b - b().a + 1, 'margin-left': `${b().left}%`, width: b().left + b().width < 99.9 ? `calc(${b().width}% - var(--gap))` : `${b().width}%`}}
         onClick={() => setDetail(b().c.code)}><span>{b().no ? <em>{b().no}</em> : null}{b().alt ? '' : b().c.name}</span><small>{b().c.teacher}</small></button>}</For>
     <For each={ghost()}>{g => <div class={['ghost', {clash: g.bad}]} style={{...area(g.run), '--s': g.run.b - g.run.a + 1}} aria-hidden="true"><span>{g.name}</span></div>}</For>

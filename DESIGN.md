@@ -181,7 +181,12 @@ Fields and rows are square. Small things are slightly rounded, like a tile edge:
 - On a phone the panel comes up from the bottom edge, and the keyboard waits until the search box is touched.
 
 ### Result
-- A row between hairlines: the name, two lines of facts, the seats with a thin bar, the syllabus and the add button. No picture: the week on the right shows where the course goes.
+- A row between hairlines: the name, two lines of facts, the seats with a thin bar, the syllabus and the comment as words, one above the other, and the add button. No picture: the week on the right shows where the course goes.
+
+### Comment
+- The user's own words stand on a slip of the lighter shade (`--field`), with a small speech bubble, under the facts of a course. A click turns the slip into the box to write in, in the same place and size.
+- Everything typed is kept at once, so there is no save button. Enter or a click elsewhere ends it.
+- On the timetable a small solid bubble in the corner of the block says that there is one.
 
 ### Timetable
 - Bare tiles are 7.5% white, or 4% in the evening. A course covers its tiles and the grout between them. Backups are narrow numbered strips beside the course they stand in for.
