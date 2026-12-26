@@ -6,7 +6,7 @@ A local HTTP API for agents and scripts. It searches NTUST (臺科大) courses, 
 
 ## Rules for agents
 
-1. **Ask before changing the timetable** unless the user asked for that change. The page shows every change with an undo button.
+1. **Ask before changing the timetable** unless the user asked for that change. The page shows every change with an undo button. To suggest a ranking, change the [proposal](#a-ranking-of-your-own-get-apiproposal) instead: it is yours, and the user decides what to pull from it.
 2. **Do not call the school's site or myNTUST yourself.** Use this API. The user's address or account can get blocked for too many requests.
 3. **Refresh only when the user wants newer numbers.** Everything else is answered from the local copy and can be called freely.
 4. **Say how old the numbers are.** `enrolled` and `left` date from `asof`; they are not live.
@@ -47,6 +47,10 @@ Use `./course-query` for a downloaded release and `go run .` in the project fold
 | `GET /api/plan` | The timetable, its credits, clashes and backups |
 | `PUT /api/plan` | Replace the timetable |
 | `GET /api/plan/odds` | The chance of each ranked choice, and a better order |
+| `GET /api/proposal` | The ranking that agents propose, apart from the user's own |
+| `PUT /api/proposal` | Replace it, with reasons and a note |
+| `POST /api/proposal/pull` | Put it, or some of its courses, into the timetable, **once the user agrees** |
+| `PUT /api/proposal/state` | Turn it down, or let it wait again |
 | `GET /api/plan.csv`, `GET /api/courses.csv` | The timetable, or the courses of a search, for a spreadsheet |
 | `GET /api/comments` | What the user has written about courses |
 | `PUT /api/comments/{code}` | Replace the comment on one course |
@@ -212,11 +216,11 @@ Estimates how likely each ranked choice is in the lottery of the first round (�
 | Parameter | Meaning |
 |---|---|
 | `growth` | How many percent more students may still register: `0`, `30` (if left out) or `100` |
-| `courses`, `wishes` | Codes with commas between them, to ask about another timetable than the saved one |
+| `courses`, `wishes`, `required` | Codes with commas between them, to ask about another timetable than the saved one |
 
 ```json
 {
-  "semester": "1152", "asof": "2026-12-24T15:23:01+08:00", "growth": 30,
+  "semester": "1152", "asof": "2026-12-24T15:23:01+08:00", "growth": 30, "dept": "CS",
   "subjects": [
     {"subject": "國文", "chance": 0.93, "weak": false, "wishes": [
       {"code": "CC1257301", "rank": 1, "chance": 0.9},
@@ -230,11 +234,40 @@ Estimates how likely each ranked choice is in the lottery of the first round (�
 - `subjects` groups the choices: 體育, 國文, 英文, each dimension of 通識, and otherwise the sections of one course. Its `chance` is that of getting at least one of them, and it is `weak` below 0.85.
 - The `chance` of a choice is that of ending up with it. A backup has a low one if the choice before it is likely.
 - `why` is there if a choice is not drawn, because of a `clash` with the settled course in `with` or the `limit` of 20 choices, or if it is `open`, without a limit in the first round.
-- `suggestion` is `null` if there is nothing better. `added` holds courses of the same subject for the weak ones. Whether the user's class may take them is only in their `note`.
+- `suggestion` is `null` if there is nothing better. `added` holds courses of the same subject for the weak ones. They are only from the user's own department (`dept`) or from the units that teach everyone: `TC` and `GE` (通識), `CC` and `FE` (languages) and `PE`. General education that another department offers is left out, and so is what a `note` advises for another college. Whether the user's class may take them is only in their `note`.
+- `dept` is the department with the most `required` courses, or with the most settled ones if none are required. It is empty if that says nothing, and then only courses for everyone are suggested.
 
 **These are rough estimates, so say so, and round them to 5%.** The rules are those that the school explained in 2019: all first choices are drawn, then all second ones, and so on; whoever won with one rank comes after the others at the next; a choice is not drawn if it clashes with a course already won, is a second PE class or a fourth 通識, or goes over 25 credits. How the other students rank a course is not known, so the odds are an average over several guesses.
 
 The order keeps the user's own within each subject. A subject moves ahead of another one only if it gains more than twice what the other loses.
+
+## A ranking of your own: `GET /api/proposal`
+
+Agents have a ranking to work on that is separate from the user's. **Changing it needs no permission,** because it changes nothing in the timetable. The page shows it beside the user's ranking, and the user pulls all of it, pulls one course, or turns it down.
+
+```json
+{
+  "semester": "1152", "rev": 4, "state": "open",
+  "wishes": ["CC1257312", "TCG105301", "CC1257311"],
+  "reasons": {"TCG105301": "人數最少，時間也剛好空著"},
+  "note": "把比較難抽的往前移。",
+  "after": {"semester": "1152", "rev": 7, "courses": ["..."], "wishes": ["..."], "required": ["..."]},
+  "details": [ ... ]
+}
+```
+
+- `state` is `none` if it is empty, `open` while it waits for the user, and then `pulled` or `dismissed`. **Read it before you propose again:** it says what the user decided.
+- `after` is what the timetable would be after pulling all of it. A pull never takes a course from the user: their choices that are not in `wishes` go last, and required classes stay as they are. If you would drop a course, say so in the `note`.
+- For its chances, send `courses`, `wishes` and `required` of `after` to `GET /api/plan/odds`.
+- `details` has the full course for each of the `wishes`, with its present rank in `wish` and its `clashes`.
+
+`PUT /api/proposal` replaces it. Send `semester`, `rev` and `wishes`; `reasons` (200 characters each) and `note` (1000) are empty if left out. The user reads them in the page, so write them in the user's language, as plain text. It opens the proposal again, whatever the user decided before. Unknown courses, required classes and repeated codes are refused with 400.
+
+`POST /api/proposal/pull` with `{"rev": 4}` pulls all of it, and with `"courses": ["TCG105301"]` only those, each beside its neighbours in the proposal. The answer has the new `plan` and `proposal`. **Do this only when the user has told you to.** `PUT /api/proposal/state` with `{"rev": 4, "state": "dismissed"}` turns it down, and `"open"` lets it wait again.
+
+All of these answer 409 with the current `proposal` if it changed since your `rev`. In a terminal, `course-query suggest add CODE -at 2 -why TEXT` does the same, starting from the user's own ranking.
+
+Propose only courses of the user's own department or of the units that teach everyone (`TC`, `GE`, `CC`, `FE`, `PE`), unless the user wants others.
 
 ## For a spreadsheet: `GET /api/plan.csv` and `GET /api/courses.csv`
 

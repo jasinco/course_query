@@ -1,8 +1,9 @@
 import {createSignal, createStore, flush} from 'solid-js';
-import {LIVE, asOf, catalog, deptName, read, setCatalog, type Source} from './catalog';
+import {LIVE, asOf, catalog, deptName, nameOf, read, setCatalog, type Source} from './catalog';
 import {comments} from './comments';
 import type {Own, Texts} from './own';
 import {change, plan, setPlan, type Plan} from './plan';
+import {offer, proposal, setProposal, type Proposal} from './proposal';
 import {toTop} from './scroll';
 import {checkFilters, filters, setClassList} from './search';
 import {stars} from './stars';
@@ -118,7 +119,7 @@ export async function send(p = plan(), semester = catalog().semester) {
   sending = false;
   send();
 }
-function receive(p: Saved) {
+function receive(p: Saved, text?: string, undone?: () => void) {
   // A browser or a window that has never shown a timetable before has nothing that could have been replaced.
   const {codes, term} = plan(), moved = term && term !== p.semester, first = !term && !codes.length;
   rev = p.rev;
@@ -126,7 +127,59 @@ function receive(p: Saved) {
   if (stored === mine(plan())) { setPlan(now => ({...now, term: p.semester})); flush(); return; }
   // All in one step: a timetable with the new semester and the old courses would be sent back at once.
   change({term: p.semester, codes: [...codes.filter(c => p.courses.includes(c)), ...p.courses.filter(c => !codes.includes(c))].sort((a, b) => p.courses.indexOf(a) - p.courses.indexOf(b)),
-    wish: p.wishes, must: p.required, ...(moved && {list: [], seen: false})}, moved ? `課表已換成 ${p.semester} 學期的` : first ? undefined : '課表已在別處更新');
+    wish: p.wishes, must: p.required, ...(moved && {list: [], seen: false})}, moved ? `課表已換成 ${p.semester} 學期的` : text ?? (first ? undefined : '課表已在別處更新'), undone);
+}
+
+/* ---- the ranking that agents propose ---- */
+let heardOffer = '';
+/** Reads it again when it has changed, or the timetable, which decides what a pull would do. */
+async function meetProposal(semester: string, rev: number, planRev: number) {
+  const now = `${semester} ${rev} ${planRev}`;
+  if (heardOffer === now) return;
+  const {ok, data} = await call<Proposal>('proposal');
+  if (!ok) { console.warn(data.error); return; }
+  const was = proposal();
+  heardOffer = now;
+  setProposal(data);
+  flush();
+  if (was && was.state !== 'open' && data.state === 'open' && was.rev !== data.rev) toast('AI 代理提出了志願序建議，在「登記志願」下面');
+}
+
+async function decide(state: 'open' | 'dismissed') {
+  const {ok, status, data} = await call<Proposal & {proposal: Proposal}>('proposal/state', 'PUT', {rev: proposal()!.rev, state});
+  if (ok) setProposal(data);
+  else if (status === 409) setProposal(data.proposal);
+  else console.warn(data.error);
+  flush();
+  return ok;
+}
+const CHANGED = '建議剛剛有變動，請再看一次';
+const reopen = () => { decide('open').catch(console.warn); };
+export async function dismiss() {
+  try {
+    if (await decide('dismissed')) toast('已略過這份建議，你的志願序沒有改變', reopen);
+    else toast(CHANGED);
+  } catch (e) { console.warn(e); toast('沒有存進電腦，請確認 course-query 還在執行'); }
+}
+
+/** Takes the proposal, or one course of it, into the user's own ranking. The server puts the two together. */
+export async function pullProposal(code?: string) {
+  const p = offer();
+  if (!p) return;
+  try {
+    // It starts from the timetable that the server has, so what was changed last must have arrived.
+    for (let i = 0; i < 20 && (sending || stored !== mine(plan())); i++) { send(); await new Promise(r => setTimeout(r, 50)); }
+    if (stored !== mine(plan())) throw new Error('the timetable was not saved');
+    const {ok, status, data} = await call<{plan: Saved; proposal: Proposal}>('proposal/pull', 'POST', {rev: p.rev, courses: code ? [code] : []});
+    if (!ok) {
+      if (status === 409) { setProposal(data.proposal); flush(); }
+      else console.warn(data.error);
+      return toast(status === 409 ? CHANGED : '沒有採用，請再試一次');
+    }
+    const place = code ? data.plan.wishes.indexOf(code) + 1 : 0, more = data.plan.courses.filter(c => !plan().codes.includes(c)).length;
+    setProposal(data.proposal);
+    receive(data.plan, code ? `已加入 ${nameOf(code)}，排為志願 ${place}` : `已採用建議的志願序${more ? `，加入 ${more} 門課` : ''}`, data.proposal.state === 'pulled' ? reopen : undefined);
+  } catch (e) { console.warn(e); toast('沒有採用，請確認 course-query 還在執行'); }
 }
 
 /* ---- the user's comments and stars ---- */
@@ -184,7 +237,7 @@ export async function savePlan() {
 /* ---- the connection ---- */
 /* The server sends its status over a connection that stays open: at once, after every change, and every 5 seconds even if
    nothing changes. So a silence means that it has stopped answering. */
-interface Status { error?: string; asof: string; semester: string; planRev: number; commentsRev: number; starsRev: number }
+interface Status { error?: string; asof: string; semester: string; planRev: number; commentsRev: number; starsRev: number; proposalRev: number }
 const SILENCE = 12e3, AGAIN = 1500, PATIENCE = 4e3;
 /** Whether to tell the user that the server does not answer. */
 export const [lost, setLost] = createSignal(false);
@@ -249,6 +302,7 @@ async function follow(now: Status) {
     if (!p.rev && codes.length && (!term || term === p.semester)) { rev = 0; stored = ''; setPlan(now => ({...now, term: p.semester})); flush(); }
     else if (p.rev !== rev || p.semester !== term) receive(p);
   }
+  await meetProposal(now.semester, now.proposalRev, now.planRev);
   send();
 }
 

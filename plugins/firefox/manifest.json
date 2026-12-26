@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "複製選課清單到課程查詢",
-  "version": "1.0",
-  "description": "在臺科大選課系統的「選課清單」和「初選登記選課」頁加上一個按鈕，把課號與志願序複製到剪貼簿。",
+  "name": "課程查詢的選課清單與志願序",
+  "version": "1.1",
+  "description": "在臺科大選課系統的「選課清單」和「初選登記選課」頁加上按鈕，把課號與志願序複製到課程查詢，也能把排好的志願序帶回學校的頁面。",
   "homepage_url": "https://github.com/jasinco/course_query",
   "browser_specific_settings": {
     "gecko": {
@@ -18,6 +18,11 @@
         "https://courseselection.ntust.edu.tw/First/A02/*"
       ],
       "js": ["copy.js"]
+    },
+    {
+      "matches": ["https://courseselection.ntust.edu.tw/First/A02/*"],
+      "js": ["rank.js"],
+      "world": "MAIN"
     }
   ]
 }

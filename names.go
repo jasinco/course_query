@@ -76,6 +76,12 @@ var depts = map[string]string{
 	"ZA": "校際課程（AI 聯盟）",
 }
 
+// common are the units that teach the students of every department: general education, languages and PE.
+var common = []string{"CC", "FE", "GE", "PE", "TC"}
+
+// advised are the colleges that a note such as 建議工程、電資學院學生修習 can name, by their number in colleges.
+var advised = map[string]string{"工程": "1", "電資": "2", "管理": "3", "設計": "4"}
+
 // colleges gives the school's number for the college (學院) of each department: its course search, 2026-12-24.
 // The search lists GD under both 0 and 1, and 1 has its classes.
 var colleges = map[string]string{

@@ -188,6 +188,57 @@ func TestOddsSuggestsSectionsOfTheSameSubject(t *testing.T) {
 	}
 }
 
+func TestOddsOnlySuggestsTheOwnDepartment(t *testing.T) {
+	general := func(code string, enrolled float64, slots ...string) *Course {
+		c := choice(code, enrolled, 50, slots...)
+		c.Dim = "C"
+		return c
+	}
+	english := func(code, note string, enrolled float64, slots ...string) *Course {
+		c := choice(code, enrolled, 50, slots...)
+		c.Note = []string{"多元英文必修課程", "中階模組課程"}
+		if note != "" {
+			c.Note = append(c.Note, note)
+		}
+		return c
+	}
+	c := &Catalog{Semester: "1152"}
+	c.Courses = []*Course{
+		choice("CS1000301", 10, 50, "M1"), choice("CS2000301", 10, 50, "M2"), choice("EE1000301", 10, 50, "M3"),
+		general("TCG100301", 200, "T1"), general("TCG200301", 30, "T2"), general("DTG100301", 1, "T3"), general("CSG100301", 20, "T4"),
+		english("FE1000701", "", 200, "W1"), english("FE2000701", "建議設計學院學生修習", 1, "W2"), english("FE3000701", "建議工程、電資學院學生修習", 20, "W3"),
+	}
+	settled := []string{"EE1000301", "CS1000301", "CS2000301"}
+	for _, x := range []struct {
+		name, wish    string
+		settled, must []string
+		dept          string
+		added         []string
+	}{
+		{"required", "TCG100301", settled, settled, "CS", []string{"CSG100301"}},
+		{"settled", "TCG100301", settled, nil, "CS", []string{"CSG100301"}},
+		{"required before settled", "TCG100301", settled, settled[:1], "EE", []string{"TCG200301"}},
+		{"unknown", "TCG100301", nil, nil, "", []string{"TCG200301"}},
+		{"for the own college", "FE1000701", settled, settled, "CS", []string{"FE3000701"}},
+	} {
+		p := &Plan{Courses: append(slices.Clone(x.settled), x.wish), Wishes: []string{x.wish}, Required: x.must}
+		v, added := c.odds(p, 30), []string{}
+		if v.Suggestion != nil {
+			for _, o := range v.Suggestion.Added {
+				added = append(added, o.Code)
+			}
+		}
+		if v.Dept != x.dept || !slices.Equal(added, x.added) {
+			t.Errorf("%s: department %q, added %v; want %q, %v", x.name, v.Dept, added, x.dept, x.added)
+		}
+	}
+	// Nothing at all is better than a course of another department.
+	c.Courses = slices.DeleteFunc(c.Courses, func(o *Course) bool { return o.Code == "TCG200301" || o.Code == "CSG100301" })
+	if v := c.odds(&Plan{Courses: append(slices.Clone(settled), "TCG100301"), Wishes: []string{"TCG100301"}, Required: settled}, 30); v.Suggestion != nil {
+		t.Errorf("suggested %v", v.Suggestion.Wishes)
+	}
+}
+
 func TestOddsLeavesAGoodOrderAlone(t *testing.T) {
 	c := oddsCatalog()
 	v := c.odds(&Plan{Courses: []string{"CC1257302", "PE1120301", "AB1000301"}, Wishes: []string{"CC1257302", "PE1120301", "AB1000301"}}, 30)

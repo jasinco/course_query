@@ -91,7 +91,7 @@ export function Grid() {
         aria-label={b().alt ? `志願 ${b().no} ${b().c.name}` : undefined} aria-description={commentOn(b().c.code) ? `留言：${commentOn(b().c.code)}` : undefined}
         style={{...area(b()), ...glaze(b().c.code), '--s': b().b - b().a + 1, 'margin-left': `${b().left}%`, width: b().left + b().width < 99.9 ? `calc(${b().width}% - var(--gap))` : `${b().width}%`}}
         onPointerEnter={e => { if (e.pointerType === 'mouse') approach(b().key); }} onPointerLeave={() => approach('')}
-        onFocus={() => { if (document.documentElement.dataset.by === 'keys') setNear(b().key); }} onBlur={() => approach('')}
+        onFocus={() => { if (document.documentElement.dataset.by === 'keys') approach(b().key); }} onBlur={() => approach('')}
         onClick={() => setDetail(b().c.code)}><span class="face"><b>{b().no ? <em>{b().no}</em> : null}<span>{b().c.name}</span></b><small>{b().c.teacher}</small>
           <small class="more num">{clock(b())}</small><small class="more">{b().c.room.join('、')}</small><small class="more word">{commentOn(b().c.code)}</small></span></button>}</For>
     <For each={ghost()}>{g => <div class={['ghost', {clash: g.bad}]} style={{...area(g.run), '--s': g.run.b - g.run.a + 1}} aria-hidden="true"><span>{g.name}</span></div>}</For>

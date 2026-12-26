@@ -207,10 +207,20 @@ Fields and rows are square. Small things are slightly rounded, like a tile edge:
 - Pointing at a course opens it into a card in its own glaze, a shade lighter: the full name, the teacher, the time, the room and the user's comment. Its other periods light up and the rest of the week steps back. The card takes no pointer events, so what it covers can still be reached. It has a shadow and never an outline.
 - An added course lands in white and then takes its glaze.
 
+### Pointing
+- Pointing at a course in any list lights up its whole row with one step of field, and only the name gets a line. Under the timetable the row is 10px wider than its text on both sides.
+- Buttons go one step of field. What is only a line of text gets a stronger line: a filter has 2px of ink under it. A bar over the timetable gets thicker, and the switch gets a ring of field.
+- Nothing moves or changes its size, except the card in the timetable. Without a mouse, rows do not light up.
+
 ### Odds
 - Under the ranking. Each subject has its chance in bold at the right and one bar, in the glazes of its wishes. What is left of the bar is the risk. Ember is only for a subject that is likely to be missed.
 - Chances are rounded to 5% and end in "95% 以上" and "不到 5%", because nobody can know them better.
 - The better order lies on a slip of field, with what it gains first. A course that would be new has an outlined number instead of a glaze. Nothing changes until the button is pressed.
+
+### Proposal of an agent
+- A ranking on a slip of field between the user's own and the odds, only while it waits for a decision. The words of the agent are in ink, and always plain text.
+- Its order has the glazes of the user's ranking, with an outlined number for a course that is not in it yet. What it would do to the chances comes first.
+- The two decisions stand together at the end: one solid button to take it, and a quiet one to pass. Both can be undone from the message.
 
 ### Messages
 - At the bottom, above the tabs on a phone. What was done is on matcha and leaves after 6 seconds, with 復原 if there is a way back.

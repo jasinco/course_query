@@ -79,40 +79,17 @@ jobs:
           name: page
           path: frontend/dist
 
-      - name: Build
-        env:
-          CGO_ENABLED: 0
-        run: |
-          version=$GITHUB_REF_NAME
-          mkdir -p build dist
-          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
-            os=${target%/*} arch=${target#*/} exe=
-            if [ "$os" = windows ]; then exe=.exe; fi
-            name=course-query_${version}_${os/darwin/macos}_$arch
-            mkdir "build/$name"
-            GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version -X github.com/egoist/mygo.production=1" -o "build/$name/course-query$exe" .
-            cp -r README.md API.md LICENSE assets "build/$name/"
-            # The licences of the libraries inside the program have to come with it.
-            GOOS=$os GOARCH=$arch go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' . | sort -u |
-              while read -r module dir; do printf '\n==== %s\n\n' "$module"; cat "$dir"/LICENSE*; done > "build/$name/THIRD-PARTY.txt"
-            grep -q egoist/mygo "build/$name/THIRD-PARTY.txt"
-            if [ "$os" = linux ]; then
-              tar -C build -czf "dist/$name.tar.gz" "$name"
-            else
-              (cd build && zip -qr "../dist/$name.zip" "$name")
-            fi
-          done
-          (cd plugins/firefox && zip -qr ../../dist/course-query-firefox.xpi .)
-          "build/course-query_${version}_linux_amd64/course-query" -version
-          cd dist
-          sha256sum -- * > checksums.txt
-          cat checksums.txt
+      # The page is already here, from the first job, so make must not build it again.
+      - run: make package VERSION="$GITHUB_REF_NAME" --old-file=frontend/dist/index.html
 
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          options=(--verify-tag --generate-notes)
+          # The part of CHANGELOG.md for this tag, or GitHub's own list if there is none.
+          awk -v tag="$GITHUB_REF_NAME" '/^## /{on = $2 == tag; next} on' CHANGELOG.md > notes.md
+          options=(--verify-tag --title "$GITHUB_REF_NAME")
+          if grep -q . notes.md; then options+=(--notes-file notes.md); else options+=(--generate-notes); fi
           if [[ $GITHUB_REF_NAME == *-* ]]; then options+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" dist/* "${options[@]}"

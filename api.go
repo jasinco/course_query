@@ -58,6 +58,7 @@ type status struct {
 	PlanRev     int               `json:"planRev"`
 	CommentsRev int               `json:"commentsRev"`
 	StarsRev    int               `json:"starsRev"`
+	ProposalRev int               `json:"proposalRev"`
 	Refreshing  bool              `json:"refreshing"`
 	NextRefresh *time.Time        `json:"nextRefresh"` // null if one is allowed now
 	Files       map[string]string `json:"files"`
@@ -73,8 +74,13 @@ func (s *store) status() (*status, error) {
 	if err != nil {
 		return nil, err
 	}
-	now := &status{Semester: c.Semester, AsOf: c.AsOf, Courses: len(c.Courses), PlanRev: p.Rev, CommentsRev: m.comments.Rev, StarsRev: m.stars.Rev,
-		Files: map[string]string{"courses": s.path, "plan": s.plans.path(c.Semester), "comments": s.plans.commentsPath(c.Semester), "stars": s.plans.starsPath(c.Semester)}}
+	x, err := s.plans.loadProposal(c.Semester)
+	if err != nil {
+		return nil, err
+	}
+	now := &status{Semester: c.Semester, AsOf: c.AsOf, Courses: len(c.Courses), PlanRev: p.Rev, CommentsRev: m.comments.Rev, StarsRev: m.stars.Rev, ProposalRev: x.Rev,
+		Files: map[string]string{"courses": s.path, "plan": s.plans.path(c.Semester), "comments": s.plans.commentsPath(c.Semester), "stars": s.plans.starsPath(c.Semester),
+			"proposal": s.plans.proposalPath(c.Semester)}}
 	if s.busy.TryLock() {
 		if until := s.throttle.Until; time.Now().Before(until) {
 			now.NextRefresh = &until
@@ -143,6 +149,10 @@ func (s *store) handler() http.Handler {
 	mux.HandleFunc("GET /api/plan.csv", s.getPlanSheet)
 	mux.HandleFunc("PUT /api/plan", s.putPlan)
 	mux.HandleFunc("GET /api/plan/odds", s.getOdds)
+	mux.HandleFunc("GET /api/proposal", s.getProposal)
+	mux.HandleFunc("PUT /api/proposal", s.putProposal)
+	mux.HandleFunc("PUT /api/proposal/state", s.putProposalState)
+	mux.HandleFunc("POST /api/proposal/pull", s.postPull)
 	mux.HandleFunc("GET /api/comments", s.getComments)
 	mux.HandleFunc("PUT /api/comments/{code}", s.putComment)
 	mux.HandleFunc("GET /api/stars", s.getStars)
