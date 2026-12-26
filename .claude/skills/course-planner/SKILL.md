@@ -15,7 +15,7 @@ Run these in the project folder. Check first:
 go run . status
 ```
 
-If the planner is not running, start it in the background with `go run . -open=false`, and stop only what you started. Without `-open=false` it opens a window on the user's screen. A downloaded release uses `./course-query` instead of `go run .`.
+If the planner is not running, start it in the background with `go run . -open=false`, and stop only what you started. Without `-open=false` it opens a window on the user's screen. A downloaded release uses `./course-query` instead of `go run .`, and an installed one `course-query`, or `%LOCALAPPDATA%\Programs\course-query\course-query.exe` on Windows.
 
 If Go reports `no matching files found` for `frontend/dist/index.html`, the page has not been built yet: run `pnpm --dir frontend install` and `pnpm --dir frontend build` once.
 
