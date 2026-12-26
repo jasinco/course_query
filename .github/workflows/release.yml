@@ -87,6 +87,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          options=(--verify-tag --generate-notes)
+          # The part of CHANGELOG.md for this tag, or GitHub's own list if there is none.
+          awk -v tag="$GITHUB_REF_NAME" '/^## /{on = $2 == tag; next} on' CHANGELOG.md > notes.md
+          options=(--verify-tag --title "$GITHUB_REF_NAME")
+          if grep -q . notes.md; then options+=(--notes-file notes.md); else options+=(--generate-notes); fi
           if [[ $GITHUB_REF_NAME == *-* ]]; then options+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" dist/* "${options[@]}"

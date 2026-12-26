@@ -219,7 +219,7 @@ make package VERSION=v0.3.0 PLATFORMS="linux/amd64 windows/amd64"
 
 ### 發佈新版本
 
-推送版本標籤後，GitHub Actions 會在 Linux、macOS 和 Windows 上測試，再執行 `make package` 並建立 Release：
+先在 [CHANGELOG.md](CHANGELOG.md) 加上新版本的一段，它會成為 Release 頁面的說明。推送版本標籤後，GitHub Actions 會在 Linux、macOS 和 Windows 上測試，再執行 `make package` 並建立 Release：
 
 ```sh
 git tag -m v0.2.0 v0.2.0
