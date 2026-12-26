@@ -31,6 +31,8 @@ export DISPLAY=:99
 Xvfb :99 -screen 0 1400x960x24 >/dev/null 2>&1 &
 until_ 50 xdotool getdisplaygeometry || fail "no display"
 openbox >/dev/null 2>&1 &
+# As every desktop does when someone logs in. Without it GTK waits in vain for services that cannot find the display.
+dbus-update-activation-environment --systemd DISPLAY
 sleep 1
 
 say "Opening it from the applications menu"

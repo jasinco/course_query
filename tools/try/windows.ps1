@@ -137,3 +137,4 @@ Start-Process "$folder\Uninstall.exe" /S -Wait
 $null = Wait-For 30 'the program is still there' { -not (Test-Path $exe) -and -not (Test-Path $shortcut) }
 if (-not (Test-Path $saved)) { Fail 'the timetable went with the program' }
 Say 'All good'
+exit 0 # and not what the last command said, which was to fail
