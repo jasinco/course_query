@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -89,13 +90,40 @@ func TestRunningPlannerIsRecognised(t *testing.T) {
 		t.Errorf("another program: got %q", got)
 	}
 	// Its window or tab would show other courses than the user asked for.
-	other := testStore(t)
-	other.semester = "1151"
-	if err := serve(other, planner, inBrowser); err == nil || !strings.Contains(err.Error(), "1152") {
+	var other *otherSemester
+	if _, err := take(planner, "1151", inBrowser); !errors.As(err, &other) || other.semester != "1152" {
 		t.Errorf("another semester: got %v", err)
 	}
-	if err := serve(testStore(t), planner, nowhere); err == nil || !strings.Contains(err.Error(), "-port") {
-		t.Errorf("a port in use: got %v", err)
+	for _, wanted := range []string{"", "1152"} {
+		if listener, err := take(planner, wanted, inBrowser); listener != nil || err != nil {
+			t.Errorf("the same courses, asked for as %q: got %v, %v", wanted, listener, err)
+		}
+	}
+	var taken *portTaken
+	if _, err := take(planner, "", nowhere); !errors.As(err, &taken) {
+		t.Errorf("a second server: got %v", err)
+	}
+	if _, err := take(portOf(t, http.NotFoundHandler()), "", inBrowser); !errors.As(err, &taken) {
+		t.Errorf("a port that another program has: got %v", err)
+	}
+}
+
+// Without a GTK that mygo can use, one of the desktop's own programs shows the error.
+func TestFailuresAreShownWithoutGTK(t *testing.T) {
+	err := &portTaken{8765, errors.New("address in use")}
+	for _, only := range []string{"zenity", "kdialog", "notify-send"} {
+		command := plainly(func(name string) (string, error) {
+			if name != only {
+				return "", exec.ErrNotFound
+			}
+			return "/usr/bin/" + name, nil
+		}, err)
+		if command == nil || filepath.Base(command.Path) != only || !strings.Contains(strings.Join(command.Args, " "), "8765") {
+			t.Errorf("%s: got %v", only, command)
+		}
+	}
+	if command := plainly(func(string) (string, error) { return "", exec.ErrNotFound }, err); command != nil {
+		t.Errorf("without any of them: got %v", command)
 	}
 }
 

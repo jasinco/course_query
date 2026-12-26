@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -16,6 +17,8 @@ import (
 
 //go:embed assets/icon.png
 var icon []byte
+
+const title = "臺科大課程查詢"
 
 // The page's own colours, light and dark, so that the window does not flash before the page is drawn.
 const ground = "light-dark(#b4b8a9, #1c1f19)"
@@ -37,9 +40,13 @@ type window struct {
 	slow  bool
 }
 
+func noDisplay() bool {
+	return runtime.GOOS == "linux" && os.Getenv("WAYLAND_DISPLAY") == "" && os.Getenv("DISPLAY") == ""
+}
+
 // noWindow says why no window can be shown on this computer, or "" if one can.
 func noWindow() string {
-	if runtime.GOOS == "linux" && os.Getenv("WAYLAND_DISPLAY") == "" && os.Getenv("DISPLAY") == "" {
+	if noDisplay() {
 		return "There is no display"
 	}
 	if !mygo.WebViewAvailable() {
@@ -101,9 +108,13 @@ func introduce() {
 	mygo.App.SetLanguages("zh-Hant")
 }
 
-// tell shows what went wrong before there was a window, and returns once the user has read it. A program that was started
-// from the desktop has no terminal to say it in. It has to run on the main goroutine, and nothing can be shown after it.
-func tell(err error) {
+// tell shows what went wrong before there was a window or a page, and returns once the user has read it. A program that was
+// started from the desktop has no terminal to say it in. It has to run on the main goroutine, and nothing can be shown
+// after it.
+func (p place) tell(err error) {
+	if p == nowhere || noDisplay() {
+		return
+	}
 	leaveConsole()
 	introduce()
 	mygo.App.WhenReady(func() {
@@ -112,15 +123,34 @@ func tell(err error) {
 			mygo.App.Quit()
 		}()
 	})
-	if err := mygo.App.Run(); err != nil {
-		log.Print(err)
+	if failed := mygo.App.Run(); failed != nil {
+		log.Print(failed)
+		if command := plainly(exec.LookPath, err); command != nil {
+			command.Run()
+		}
 	}
+}
+
+// plainly returns a command that shows an error on a Linux desktop with a GTK that is too old for mygo, or nil if there is
+// none.
+func plainly(find func(string) (string, error), err error) *exec.Cmd {
+	message, detail := remedy(err)
+	for _, command := range [][]string{
+		{"zenity", "--error", "--no-markup", "--title", title, "--text", message + "\n\n" + detail},
+		{"kdialog", "--title", title, "--error", message + "\n\n" + detail},
+		{"notify-send", "--urgency", "critical", message, detail},
+	} {
+		if path, err := find(command[0]); err == nil {
+			return exec.Command(path, command[1:]...)
+		}
+	}
+	return nil
 }
 
 // explain shows an error over the window, if there is one.
 func explain(win *mygo.Window, err error) {
 	message, detail := remedy(err)
-	mygo.Dialog.Message(mygo.MessageOptions{Parent: win, Type: mygo.MessageError, Title: "臺科大課程查詢",
+	mygo.Dialog.Message(mygo.MessageOptions{Parent: win, Type: mygo.MessageError, Title: title,
 		Message: message, Detail: detail, Buttons: []string{"關閉"}})
 }
 
@@ -152,7 +182,7 @@ func (w *window) url() string { return fmt.Sprintf("http://127.0.0.1:%d/", w.por
 
 func (w *window) open() *mygo.Window {
 	win := mygo.NewWindow(mygo.WindowOptions{
-		Title: "臺科大課程查詢", Width: 1280, Height: 860, MinWidth: 360, MinHeight: 480,
+		Title: title, Width: 1280, Height: 860, MinWidth: 360, MinHeight: 480,
 		StateKey: "main", BackgroundColor: ground, AutoHideMenuBar: true,
 		Page: mygo.PageOptions{ZoomControl: true},
 	})

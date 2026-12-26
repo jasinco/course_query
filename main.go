@@ -81,8 +81,8 @@ func main() {
 		err = s.export("courses.js")
 	} else if err == nil {
 		err = serve(s, *port, where)
-	} else if where == inWindow {
-		tell(err)
+	} else {
+		where.tell(err)
 	}
 	if err != nil {
 		log.Fatal(err)
@@ -235,29 +235,34 @@ type noCourses struct{ err error }
 func (e *noCourses) Error() string { return e.err.Error() }
 func (e *noCourses) Unwrap() error { return e.err }
 
-func serve(s *store, port int, where place) error {
-	w := &window{port: port}
-	// Taking the port comes first. Asking who has it comes after, because Windows needs two seconds to say that nobody does.
+// take takes the port, which also keeps a second planner from starting: only one program can have it, and the system
+// frees it however that program ends. The listener is nil if a planner that has the right courses is there already.
+// Asking who has the port comes after trying, because Windows needs two seconds to say that nobody does.
+func take(port int, wanted string, where place) (net.Listener, error) {
 	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-	if err != nil {
-		semester := ""
-		if where != nowhere {
-			semester = running(port)
-		}
-		if semester == "" {
-			err = &portTaken{port, err}
-		} else if s.semester != "" && s.semester != semester {
-			err = &otherSemester{semester, s.semester, port}
-		} else {
-			w.borrowed, err = true, nil
-		}
-		if err != nil {
-			if where == inWindow {
-				tell(err)
-			}
-			return err
-		}
+	if err == nil {
+		return listener, nil
 	}
+	semester := ""
+	if where != nowhere {
+		semester = running(port)
+	}
+	if semester == "" {
+		return nil, &portTaken{port, err}
+	}
+	if wanted != "" && wanted != semester {
+		return nil, &otherSemester{semester, wanted, port}
+	}
+	return nil, nil
+}
+
+func serve(s *store, port int, where place) error {
+	listener, err := take(port, s.semester, where)
+	if err != nil {
+		where.tell(err)
+		return err
+	}
+	w := &window{port: port, borrowed: listener == nil}
 	if where == inWindow && !w.claim() {
 		if listener != nil {
 			listener.Close()
@@ -290,6 +295,7 @@ func serve(s *store, port int, where place) error {
 	}
 	if where != inWindow {
 		if err := start(); err != nil {
+			where.tell(err)
 			return err
 		}
 		log.Printf("Open %s  (Ctrl+C to stop)", w.url())
