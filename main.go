@@ -127,6 +127,7 @@ func (s *store) refresh() (*Catalog, error) {
 		return nil, err
 	}
 	s.current.Store(c)
+	s.plans.changed.ring()
 	log.Printf("Semester %s: %d courses, as of %s", c.Semester, len(c.Courses), c.AsOf)
 	for code, name := range c.Depts {
 		if name == "" {

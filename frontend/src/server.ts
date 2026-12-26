@@ -113,7 +113,7 @@ export async function send(p = plan(), semester = catalog().semester) {
     if (ok) { rev = data.rev; stored = now; }
     else if (status === 409) receive(data.plan);
     else { refused = now; console.warn(data.error); toast('課表沒有存進電腦，只留在這個瀏覽器裡'); }
-  } catch (e) { console.warn(e); sending = false; return; } // the server has stopped; watch() tries again
+  } catch (e) { console.warn(e); sending = false; return; } // the server has stopped; follow() tries again
   sending = false;
   send();
 }
@@ -144,7 +144,7 @@ function share<T extends {semester: string; rev: number}>(mine: Own, path: strin
         hear(data);
         warned = false;
       }
-    } catch (e) { // watch() tries again
+    } catch (e) { // follow() tries again
       console.warn(e);
       if (!warned && !(e instanceof TypeError)) toast(lost);
       warned = true;
@@ -179,33 +179,81 @@ export async function savePlan() {
   toast('已匯出課表，檔案裡有你的留言');
 }
 
-async function watch() {
-  if (pulling() || sending || document.visibilityState !== 'visible') return;
-  try {
-    const {ok, data: now} = await call<{asof: string; semester: string; planRev: number; commentsRev: number; starsRev: number}>('status');
-    if (!ok || pulling() || sending) return;
-    if (now.asof !== catalog().asof || now.semester !== catalog().semester) await renew();
-    await Promise.all([said.meet(now.semester, now.commentsRev), liked.meet(now.semester, now.starsRev)]);
-    if (now.planRev !== rev || plan().term !== catalog().semester) {
-      const {ok, data: p} = await call<Saved>('plan');
-      if (!ok || sending) return;
-      const {codes, term} = plan();
-      // Nothing saved yet: a timetable that this browser already has for the semester becomes the first version.
-      if (!p.rev && codes.length && (!term || term === p.semester)) { rev = 0; stored = ''; setPlan(now => ({...now, term: p.semester})); flush(); }
-      else receive(p);
-    }
-    send();
-  } catch { /* the server has stopped */ }
+/* ---- the connection ---- */
+/* The server sends its status over a connection that stays open: at once, after every change, and every 5 seconds even if
+   nothing changes. So a silence means that it has stopped answering. */
+interface Status { error?: string; asof: string; semester: string; planRev: number; commentsRev: number; starsRev: number }
+const SILENCE = 12e3, AGAIN = 1500, PATIENCE = 4e3;
+/** Whether to tell the user that the server does not answer. */
+export const [lost, setLost] = createSignal(false);
+let line: EventSource | undefined;
+/** The next step: to give up on a silent connection, or to try a new one. */
+let step: ReturnType<typeof setTimeout> | undefined;
+/** Runs from the first failure until the server is back, so that a quick restart goes unnoticed. */
+let patience: ReturnType<typeof setTimeout> | undefined;
+
+function listen() {
+  hangUp();
+  // A browser allows only a few connections to one address, so a tab that nobody sees must not keep one.
+  if (document.visibilityState !== 'visible') { calm(); return; }
+  line = new EventSource('api/events');
+  line.onmessage = e => {
+    calm();
+    clearTimeout(step);
+    step = setTimeout(retry, SILENCE);
+    if (lost()) { setLost(false); toast('已重新連上 course-query'); }
+    meet(JSON.parse(e.data));
+  };
+  // Browsers differ in when they try again by themselves, and some give up.
+  line.onerror = retry;
+  step = setTimeout(retry, SILENCE);
+}
+function retry() {
+  hangUp();
+  patience ??= setTimeout(() => setLost(true), PATIENCE);
+  step = setTimeout(listen, AGAIN);
+}
+function hangUp() { line?.close(); clearTimeout(step); }
+function calm() { clearTimeout(patience); patience = undefined; }
+
+let next: Status | undefined, meeting = false;
+/** Takes one status at a time. Of those that arrive meanwhile, only the last one counts. */
+async function meet(now: Status) {
+  next = now;
+  if (meeting) return;
+  meeting = true;
+  while (next) {
+    now = next;
+    next = undefined;
+    try { await follow(now); } catch (e) { console.warn(e); }
+  }
+  meeting = false;
+  // The timetable first: a download takes about 20 seconds, and nothing else is read meanwhile.
+  pullIfOld();
+}
+
+/** Reads what has changed elsewhere, and sends what has changed here. The next heartbeat makes up for one that is skipped. */
+async function follow(now: Status) {
+  if (now.error) console.warn(now.error);
+  if (now.error || pulling() || sending) return;
+  if (now.asof !== catalog().asof || now.semester !== catalog().semester) await renew();
+  await Promise.all([said.meet(now.semester, now.commentsRev), liked.meet(now.semester, now.starsRev)]);
+  if (now.planRev !== rev || plan().term !== catalog().semester) {
+    const was = rev, {ok, data: p} = await call<Saved>('plan');
+    // A change that was sent meanwhile is newer than this answer.
+    if (!ok || sending || rev !== was) return;
+    const {codes, term} = plan();
+    // Nothing saved yet: a timetable that this browser already has for the semester becomes the first version.
+    if (!p.rev && codes.length && (!term || term === p.semester)) { rev = 0; stored = ''; setPlan(now => ({...now, term: p.semester})); flush(); }
+    else if (p.rev !== rev || p.semester !== term) receive(p);
+  }
+  send();
 }
 
 /** Keeps the page in step with the server while it is open. */
 export function connect() {
   if (!LIVE) return;
-  // The timetable first: a download takes about 20 seconds, and nothing else is read meanwhile.
-  watch().then(pullIfOld);
-  setInterval(pullIfOld, 60e3);
-  document.addEventListener('visibilitychange', pullIfOld);
-  setInterval(watch, 3000);
-  document.addEventListener('visibilitychange', watch);
+  listen();
+  document.addEventListener('visibilitychange', listen);
   loadGrades().catch(console.warn);
 }

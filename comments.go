@@ -74,6 +74,14 @@ func writeOwn(path string, v any) error {
 	return replaceFile(path, append(b, '\n'))
 }
 
+func (f *planFiles) write(path string, v any) error {
+	err := writeOwn(path, v)
+	if err == nil {
+		f.changed.ring()
+	}
+	return err
+}
+
 func (f *planFiles) readComments(semester string) (*Comments, error) {
 	c := &Comments{}
 	if err := readOwn(f.commentsPath(semester), c); err != nil {
@@ -98,7 +106,7 @@ func (f *planFiles) comment(semester, code, text string) (*Comments, error) {
 	if c.Comments[code] = text; text == "" {
 		delete(c.Comments, code)
 	}
-	return c, writeOwn(f.commentsPath(semester), c)
+	return c, f.write(f.commentsPath(semester), c)
 }
 
 func (s *store) getComments(w http.ResponseWriter, _ *http.Request) {

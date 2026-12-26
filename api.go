@@ -132,6 +132,7 @@ func (s *store) handler() http.Handler {
 		}
 		reply(w, http.StatusOK, now)
 	})
+	mux.HandleFunc("GET /api/events", s.getEvents)
 	mux.HandleFunc("GET /api/catalog", func(w http.ResponseWriter, _ *http.Request) {
 		reply(w, http.StatusOK, s.current.Load())
 	})

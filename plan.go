@@ -58,6 +58,8 @@ func (p *Plan) check() error {
 type planFiles struct {
 	dir string
 	mu  sync.Mutex
+
+	changed news // rings after every save, and when there are new courses
 }
 
 func (f *planFiles) path(semester string) string {
@@ -115,7 +117,7 @@ func (f *planFiles) save(next *Plan) (*Plan, error) {
 		Wishes:   append([]string{}, next.Wishes...),
 		Required: append([]string{}, required...),
 	}
-	if err := writeOwn(f.path(next.Semester), saved); err != nil {
+	if err := f.write(f.path(next.Semester), saved); err != nil {
 		return nil, err
 	}
 	return saved, nil

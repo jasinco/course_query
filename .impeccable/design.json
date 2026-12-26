@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-26T11:42:54+08:00",
+  "generatedAt": "2026-12-26T13:03:25+08:00",
   "title": "Design System: 臺科大課程查詢",
   "extensions": {
     "colorMeta": {
@@ -358,6 +358,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "c5539221186bfc666f2bc4afbf91502fee2f622ee8887eecb1f420f44404c5f0"
+    "digest": "4b3205965454a593c21ba7a97aab4cd07c45575869adf0a3dd29c40ccbd68820"
   }
 }

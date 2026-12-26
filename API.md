@@ -39,6 +39,7 @@ Use `./course-query` for a downloaded release and `go run .` in the project fold
 | Request | Purpose |
 |---|---|
 | `GET /api/status` | Semester, age of the data, version of the timetable |
+| `GET /api/events` | The status again after every change, over a connection that stays open |
 | `GET /api/courses` | Search courses |
 | `GET /api/courses/{code}` | One course |
 | `GET /api/plan` | The timetable, its credits, clashes and backups |
@@ -200,7 +201,7 @@ The answer is the new timetable, in the form above. **Check `summary.clashes` an
 | 409 | The timetable changed since your `rev`. `plan` in the answer is the current one: apply the change to it and send it again |
 | 415 | The `Content-Type` is not `application/json` |
 
-An open page shows the change within about 3 seconds.
+An open page shows the change at once.
 
 ## Chances and a better order: `GET /api/plan/odds`
 
@@ -345,6 +346,18 @@ Downloads are at least 10 minutes apart. After failures the wait grows to at mos
 `semester` is the school year and the semester: `1152` is year 115, semester 2, and `H` is summer. `nextRefresh` is `null` if a refresh is allowed now.
 
 `files` are the JSON files behind the API. They can be read while the program is not running: the first has the form of `GET /api/catalog`, the second holds `semester`, `rev`, `courses`, `wishes` and `required`, and the others are the answers of `GET /api/comments` and `GET /api/stars`. Change them through the API and not in the files, or an open page may miss it.
+
+## Changes as they happen: `GET /api/events`
+
+This connection stays open and sends [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html). Each has the answer of `GET /api/status`, on one line:
+
+```
+data: {"semester": "1152", "asof": "2026-12-24T15:23:01+08:00", "planRev": 7, ...}
+```
+
+One comes at once, one after every change to the courses, the timetable, the comments or the stars, and one every 5 seconds even if nothing has changed. Several quick changes may share an event. Compare the numbers with the last ones to see what to read again. No event for more than 10 seconds means that the planner has stopped answering. An event with `error` in place of the numbers means that one of the files cannot be read.
+
+A program that only needs an answer now and then should use `GET /api/status`.
 
 ## Access
 

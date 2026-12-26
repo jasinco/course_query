@@ -46,7 +46,7 @@ func (f *planFiles) star(semester, code string, on bool) (*Stars, error) {
 	} else {
 		s.Stars = slices.DeleteFunc(s.Stars, func(o string) bool { return o == code })
 	}
-	return s, writeOwn(f.starsPath(semester), s)
+	return s, f.write(f.starsPath(semester), s)
 }
 
 func (s *store) getStars(w http.ResponseWriter, _ *http.Request) {

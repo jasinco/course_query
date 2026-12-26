@@ -11,7 +11,7 @@ import {HEAD} from './import';
 import {askOdds, oddsKey} from './odds';
 import {plan, planned} from './plan';
 import {activeClass, classKey, setFree} from './search';
-import {className, findClass, send, sendOwn} from './server';
+import {className, findClass, lost, send, sendOwn, setLost} from './server';
 import {stars} from './stars';
 import {setView, state, store, view, type View} from './storage';
 import {message, setMessage} from './toast';
@@ -25,6 +25,13 @@ function SchoolSite() {
       <iframe title="臺科大課程查詢系統" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals" src={syllabus(c())} />
     </>}</Show>
   </Modal>;
+}
+
+/** Stays until the server answers again, or until the user has read it. */
+function Lost() {
+  return <div id="lost" role="alert" hidden={!lost()}><Show when={lost()}>
+    <span>course-query 沒有回應，請確認它還在執行。修改會先留在這個瀏覽器，恢復後自動存回。</span>
+    <button type="button" data-act="read" onClick={() => setLost(false)}>知道了</button></Show></div>;
 }
 
 function Toast() {
@@ -87,7 +94,7 @@ function Planner() {
     <Details />
     <SchoolSite />
     <ImportDialog />
-    <Toast />
+    <div id="notes"><Lost /><Toast /></div>
   </>;
 }
 

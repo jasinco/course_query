@@ -113,7 +113,7 @@ Clay and tea: two greens near grey, one bright green, and white.
 ### Secondary
 - **Matcha** (#b5c77a): a settled course, and whatever is on or done: the switch, the tick, the message at the bottom. Settled courses take one of three close greens so that neighbours can be told apart.
 - **White** (#ffffff): what is being tried. A chosen period, and the course under the pointer.
-- **Ember** (#ec6b51): a clash, on moss. On sage, clashes and full courses are written in **Seal Red** (#7c1c10).
+- **Ember** (#ec6b51): a clash, on moss, and the notice that the planner has stopped answering. On sage, clashes and full courses are written in **Seal Red** (#7c1c10).
 
 ### Tertiary
 - **Pottery Glazes** (`oklch(.775 .062 hue)`): one for each ranked course. The hues are `HUES` in `frontend/src/plan.ts`.
@@ -154,7 +154,7 @@ Clay and tea: two greens near grey, one bright green, and white.
 
 ## Elevation & Depth
 
-Flat. The two fields differ in tone, and rows are divided by hairlines. Only five things cast a shadow, because they really are in front: a dialog, the small week over it, an open picker, the message at the bottom, and a wish that is being dragged.
+Flat. The two fields differ in tone, and rows are divided by hairlines. Only five things cast a shadow, because they really are in front: a dialog, the small week over it, an open picker, the messages at the bottom, and a wish that is being dragged.
 
 ## Shapes
 
@@ -208,6 +208,10 @@ Fields and rows are square. Small things are slightly rounded, like a tile edge:
 - Under the ranking. Each subject has its chance in bold at the right and one bar, in the glazes of its wishes. What is left of the bar is the risk. Ember is only for a subject that is likely to be missed.
 - Chances are rounded to 5% and end in "95% 以上" and "不到 5%", because nobody can know them better.
 - The better order lies on a slip of field, with what it gains first. A course that would be new has an outlined number instead of a glaze. Nothing changes until the button is pressed.
+
+### Messages
+- At the bottom, above the tabs on a phone. What was done is on matcha and leaves after 6 seconds, with 復原 if there is a way back.
+- If the planner stops answering, a notice on ember lies above that. It says what happens to changes made meanwhile, and stays until the planner is back or the user closes it. A quick restart shows nothing.
 
 ### Header of the week
 - The seal 課表, the total, what it counts, and the actions. Below it is a thin bar for each course that counts, as wide as its credits.
