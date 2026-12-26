@@ -70,6 +70,11 @@ function Planner() {
       const text = e.clipboardData?.getData('text') ?? '';
       if ((e.target as Element).id !== 'ptext' && HEAD.test(text)) { e.preventDefault(); openImport(text); }
     }, {signal});
+    /* WebKit rings whatever gets the focus from the page itself, even after a click: the first button of the popup, and the
+       course that opened it. The ring is for those who go from one to the next by keyboard. */
+    const by = (what: string) => { document.documentElement.dataset.by = what; };
+    addEventListener('pointerdown', () => by('mouse'), {signal, capture: true});
+    addEventListener('keydown', e => { if (e.key === 'Tab') by('keys'); }, {signal, capture: true});
     addEventListener('keydown', e => {
       if (e.key !== '/' || /INPUT|TEXTAREA/.test((e.target as Element).tagName) || document.querySelector('dialog[open],:popover-open')) return;
       e.preventDefault();

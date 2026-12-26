@@ -1,8 +1,8 @@
-import {createMemo, For, onSettled} from 'solid-js';
+import {createMemo, createSignal, For, onSettled} from 'solid-js';
 import type {Course} from '../catalog';
 import {commentOn} from '../comments';
 import {setDetail} from '../dialogs';
-import {DAYNAME, PERIODS, slotAt, TIMES, type Run, type Slot} from '../periods';
+import {clock, DAYNAME, PERIODS, slotAt, TIMES, type Run, type Slot} from '../periods';
 import {clashes, fresh, glaze, joins, planned, rankOf} from '../plan';
 import {filters, flipSlots, free, pointedCourse, setSlots} from '../search';
 import {days, pers} from './Week';
@@ -53,6 +53,16 @@ export function Grid() {
     return c ? c.runs.map(run => ({run, name: c.name, bad: !free() && clashes(c).length > 0 && !joins(c)})) : [];
   });
 
+  /* The course under the mouse opens into a card, and its other periods light up. It takes a moment, so that a mouse on its way
+     elsewhere does not leave a trail of cards. From one course to the next there is no wait. */
+  const [near, setNear] = createSignal('');
+  let soon = 0;
+  const approach = (key: string) => {
+    clearTimeout(soon);
+    if (key && near()) setNear(key);
+    else soon = setTimeout(setNear, 90, key);
+  };
+
   /* Mouse drags paint periods; touch and keyboard toggle one at a time so the page can still scroll. */
   let paint: boolean | null = null, mouse = false;
   const press = (e: PointerEvent, slot: Slot) => {
@@ -63,10 +73,10 @@ export function Grid() {
     const stop = () => { paint = null; };
     addEventListener('pointerup', stop);
     addEventListener('pointercancel', stop);
-    return () => { removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop); };
+    return () => { removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop); clearTimeout(soon); };
   });
 
-  return <div id="grid" class={{free: free()}} style={{'grid-template': `auto repeat(${pers().length},var(--row))/auto repeat(${days().length},minmax(0,1fr))`}}>
+  return <div id="grid" class={{free: free(), looking: !!near()}} style={{'grid-template': `auto repeat(${pers().length},var(--row))/auto repeat(${days().length},minmax(0,1fr))`}}>
     <For each={days()}>{(d, i) =>
       <button type="button" class="h" data-day={d} style={{'grid-column': `${i() + 2}`, 'grid-row': '1'}} aria-label={`選取星期${DAYNAME[d]}整天`} onClick={() => flipSlots(pers().map(p => slotAt(d, p)))}>{DAYNAME[d]}</button>}</For>
     <For each={pers()}>{(p, i) =>
@@ -77,10 +87,13 @@ export function Grid() {
         onPointerDown={e => press(e, slot)} onPointerOver={() => { if (paint !== null) setSlots([slot], paint); }} onClick={e => { if (!mouse || e.detail === 0) flipSlots([slot]); }} />;
     }}</For>}</For>
     <For each={blocks()} keyed={b => b.key}>{b =>
-      <button type="button" class={['k', 'glaze', {hue: b().no > 0, tall: b().b - b().a > 1 && b().width === 100, slim: b().width < 40 && !b().alt, new: fresh().has(b().c.code), clash: b().clash, alt: b().alt, said: !!commentOn(b().c.code), one: b().b === b().a}]} data-act="info" data-code={b().c.code} inert={free()}
-        title={`${b().no ? `志願 ${b().no}　` : ''}${b().c.name}　${b().c.teacher}${commentOn(b().c.code) && `\n留言：${commentOn(b().c.code)}`}`} aria-label={b().alt ? `志願 ${b().no} ${b().c.name}` : undefined}
+      <button type="button" class={['k', 'glaze', {hue: b().no > 0, tall: b().b - b().a > 1 && b().width === 100, slim: b().width < 40 && !b().alt, new: fresh().has(b().c.code), clash: b().clash, alt: b().alt, said: !!commentOn(b().c.code), one: b().b === b().a, end: days().indexOf(b().d) * 2 >= days().length, kin: near().split(' ')[0] === b().c.code, near: near() === b().key}]} data-act="info" data-code={b().c.code} inert={free()}
+        aria-label={b().alt ? `志願 ${b().no} ${b().c.name}` : undefined} aria-description={commentOn(b().c.code) ? `留言：${commentOn(b().c.code)}` : undefined}
         style={{...area(b()), ...glaze(b().c.code), '--s': b().b - b().a + 1, 'margin-left': `${b().left}%`, width: b().left + b().width < 99.9 ? `calc(${b().width}% - var(--gap))` : `${b().width}%`}}
-        onClick={() => setDetail(b().c.code)}><span>{b().no ? <em>{b().no}</em> : null}{b().alt ? '' : b().c.name}</span><small>{b().c.teacher}</small></button>}</For>
+        onPointerEnter={e => { if (e.pointerType === 'mouse') approach(b().key); }} onPointerLeave={() => approach('')}
+        onFocus={() => { if (document.documentElement.dataset.by === 'keys') approach(b().key); }} onBlur={() => approach('')}
+        onClick={() => setDetail(b().c.code)}><span class="face"><b>{b().no ? <em>{b().no}</em> : null}<span>{b().c.name}</span></b><small>{b().c.teacher}</small>
+          <small class="more num">{clock(b())}</small><small class="more">{b().c.room.join('、')}</small><small class="more word">{commentOn(b().c.code)}</small></span></button>}</For>
     <For each={ghost()}>{g => <div class={['ghost', {clash: g.bad}]} style={{...area(g.run), '--s': g.run.b - g.run.a + 1}} aria-hidden="true"><span>{g.name}</span></div>}</For>
   </div>;
 }

@@ -202,7 +202,13 @@ Fields and rows are square. Small things are slightly rounded, like a tile edge:
 ### Timetable
 - Bare tiles are 7.5% white, or 4% in the evening. A course covers its tiles and the grout between them. Backups are narrow numbered strips beside the course they stand in for.
 - Pointing at a result lays it on the week in white, or ember if it clashes, and the other courses step back.
+- Pointing at a course opens it into a card in its own glaze, a shade lighter: the full name, the teacher, the time, the room and the user's comment. Its other periods light up and the rest of the week steps back. The card takes no pointer events, so what it covers can still be reached. It has a shadow and never an outline.
 - An added course lands in white and then takes its glaze.
+
+### Pointing
+- Pointing at a course in any list lights up its whole row with one step of field, and only the name gets a line. Under the timetable the row is 10px wider than its text on both sides.
+- Buttons go one step of field. What is only a line of text gets a stronger line: a filter has 2px of ink under it. A bar over the timetable gets thicker, and the switch gets a ring of field.
+- Nothing moves or changes its size, except the card in the timetable. Without a mouse, rows do not light up.
 
 ### Odds
 - Under the ranking. Each subject has its chance in bold at the right and one bar, in the glazes of its wishes. What is left of the bar is the risk. Ember is only for a subject that is likely to be missed.
@@ -225,6 +231,7 @@ Fields and rows are square. Small things are slightly rounded, like a tile edge:
 - **Do** keep motion at 0.6s or less, for a change of state only, and off for those who ask for less.
 
 ### Don't:
+- **Don't** show the focus ring after a click. It is for the keyboard (Tab), and for fields to type in.
 - **Don't** draw grid lines or white cells in the empty timetable. The user asked for it not to look like Excel.
 - **Don't** put a small map or picture in the results. The user had it removed.
 - **Don't** give a wish a hue near matcha (about 118) or ember (about 33).
