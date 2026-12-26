@@ -4,18 +4,27 @@
 #
 #	tools/try/linux.sh dist shots
 #
-# It needs Xvfb, openbox, xdotool, imagemagick, desktop-file-utils and curl.
+# It needs Xvfb, openbox, xdotool, wmctrl, imagemagick, desktop-file-utils and curl.
 set -euo pipefail
 dist=$(realpath "$1") shots=$(realpath -m "$2") here=$(dirname "$(realpath "$0")")
 [ -n "${CI:-}" ] || { echo "This installs packages and changes /etc/hosts. It is only for CI."; exit 1; }
 mkdir -p "$shots"
 status=http://127.0.0.1:8765/api/status
 say() { printf '\n== %s\n' "$*"; }
-fail() { echo "FAILED: $*"; import -window root "$shots/failed.png" || true; exit 1; }
+fail() { echo "FAILED: $*"; cat "$log"; import -window root "$shots/failed.png" || true; exit 1; }
 # until 100 COMMAND... tries for that many tenths of a second.
 until_() { local n=$1; shift; for _ in $(seq "$n"); do "$@" >/dev/null 2>&1 && return; sleep .1; done; return 1; }
 gone() { ! "$@"; }
 planner() { pgrep -x course-query; }
+# Asks the window to close, as its button does. "xdotool windowclose" would destroy it, and GTK aborts the program then.
+close_window() { wmctrl -i -c "$(window | tail -1)"; }
+log=$(mktemp)
+from_menu() { gtk-launch course-query >>"$log" 2>&1; }
+# A program that crashed is gone as well, but it says so.
+closed() {
+	until_ 100 gone planner || fail "still running after its window was closed"
+	! grep -E 'SIG[A-Z]+:|^panic|Bail out' "$log" || fail "it crashed when its window was closed"
+}
 
 # No test asks the school for anything: it finds the courses of today already there.
 echo '127.0.0.1 querycourse.ntust.edu.tw' | sudo tee -a /etc/hosts >/dev/null
@@ -37,7 +46,7 @@ sleep 1
 
 say "Opening it from the applications menu"
 start=$(date +%s%3N)
-gtk-launch course-query
+from_menu
 until_ 200 curl -fs "$status" || fail "the planner does not answer"
 # The window has the class that the desktop entry names, or the taskbar shows it without its icon.
 window() { xdotool search --onlyvisible --class '^course-query$'; }
@@ -63,17 +72,18 @@ course-query
 
 say "Opening it right after closing it gives a new one"
 old=$(planner)
-xdotool windowclose "$(window | tail -1)"
-gtk-launch course-query
+close_window
+from_menu
 fresh() { [ "$(planner | wc -l)" = 1 ] && [ "$(planner)" != "$old" ] && window; }
 until_ 200 fresh || fail "no new window"
 until_ 100 curl -fs "$status" || fail "the new planner does not answer"
 sleep 2
 planner >/dev/null || fail "the new one has ended"
+! grep -E 'SIG[A-Z]+:|^panic|Bail out' "$log" || fail "the first one crashed when its window was closed"
 
 say "Closing the window stops it"
-xdotool windowclose "$(window | tail -1)"
-until_ 100 gone planner || fail "still running after its window was closed"
+close_window
+closed
 grep -q CS1000301 ~/.config/course-query/plan-1152.json || fail "the timetable was not saved"
 
 say "Another port is used if the usual one is taken"
@@ -81,24 +91,26 @@ servers=()
 occupy() { python3 -m http.server "$1" --bind 127.0.0.1 >/dev/null 2>&1 & servers+=($!); }
 occupy 8765
 sleep 1
-gtk-launch course-query
+from_menu
 until_ 200 curl -fs "${status/8765/8766}" || fail "the planner is not on the next port"
 until_ 200 window || fail "no window on the next port"
 [ "$(cat ~/.config/course-query/running.lock)" = 8766 ] || fail "the lock does not have the port"
 course-query status
 course-query -port 9000
 [ "$(planner | wc -l)" = 1 ] || fail "two planners, on different ports"
-xdotool windowclose "$(window | tail -1)"
-until_ 100 gone planner || fail "still running after its window was closed"
+close_window
+closed
 
 say "It explains that no port is free"
 for port in 8766 8767 18765 28765; do occupy $port; done
 sleep 1
-gtk-launch course-query
+from_menu
 until_ 100 xdotool search --onlyvisible --name 臺科大課程查詢 || fail "no dialog"
 sleep 1
 import -window root "$shots/linux-port.png"
 kill "${servers[@]}"; pkill -x course-query; until_ 50 gone planner
+
+sed 's/^/  | /' "$log"
 
 say "Installing the archive for one user, without root"
 sudo apt-get remove -y course-query >/dev/null
