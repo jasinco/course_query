@@ -2,6 +2,7 @@ import {createMemo, createSignal, createStore} from 'solid-js';
 import {CLASSES, LIVE, catalog, courseOf, fold, nameOf, type Course} from './catalog';
 import {byTime, type Slot} from './periods';
 import {inPlan, joins, planned} from './plan';
+import {toTop} from './scroll';
 import {setStar, starred} from './stars';
 import {toast} from './toast';
 
@@ -20,23 +21,12 @@ export const noFilters = (): Filters => ({q: '', level: 'ug', dept: '', year: ''
 
 export const [filters, setFilters] = createStore<Filters>(noFilters());
 
-const PAGE = 50;
-export const [shown, setShown] = createSignal(PAGE);
-export const showMore = () => setShown(n => n + PAGE);
 /** While on, the planned courses fade, any period can be chosen, and results ignore clashes. Not kept after a reload. */
 export const [free, setFree] = createSignal(false);
 
-/** Starts the list again from the top, for results that have changed. */
-export function rewind() {
-  setShown(PAGE);
-  requestAnimationFrame(() => {
-    const list = document.getElementById('find');
-    if (list) list.scrollTop = 0;
-  });
-}
 export function narrow(next: Partial<Filters>) {
   setFilters(f => { Object.assign(f, next); });
-  rewind();
+  toTop();
 }
 /** A year means nothing for graduates, so the later choice of the two wins. */
 export const pickLevel = (level: string) => narrow({level, ...(level === 'gr' && {year: ''})});

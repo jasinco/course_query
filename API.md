@@ -22,7 +22,9 @@ go run . -open=false
 
 If Go reports `no matching files found` for `frontend/dist/index.html`, build the page first: `pnpm --dir frontend install`, then `pnpm --dir frontend build`.
 
-A downloaded release starts with `./course-query -open=false` instead.
+A downloaded release starts with `./course-query -open=false` instead, and an installed one with `course-query -open=false`. On Windows the installer puts it in `%LOCALAPPDATA%\Programs\course-query\course-query.exe`.
+
+Without `-open=false` the program opens a window, and stops when the user closes it. If a planner is already running on the port, the window shows that one, and closing it stops nothing.
 
 `GET /api` returns this file.
 

@@ -1,0 +1,11 @@
+# Since 24.04 Ubuntu lets only programs with a profile start the sandbox that WebKitGTK shows pages in, and WebKitGTK ends
+# the program without it. This profile allows the sandbox and restricts nothing, like those that Ubuntu has for its own
+# programs with WebKitGTK.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile course-query /opt/course-query/course-query flags=(unconfined) {
+  userns,
+
+  include if exists <local/course-query>
+}

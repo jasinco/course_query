@@ -1,6 +1,6 @@
 # 臺科大課程查詢
 
-搜尋臺科大的課程、排課表，並安排志願序的小工具。在自己的電腦上執行，用瀏覽器操作。
+搜尋臺科大的課程、排課表，並安排志願序的小工具。在自己的電腦上執行，有自己的視窗，也可以改用瀏覽器。
 
 這是學生自製的非官方工具，**不會替你選課**。唯一會動到學校系統的是 [Firefox 外掛](#firefox-外掛)的「匯入志願序」，而且要你在學校的頁面上看過、按下確認才會送出。登記、志願序和結果都以學校的選課系統為準。
 
@@ -10,19 +10,40 @@
 
 ## 開始使用
 
-### 下載執行檔
+### 下載與安裝
 
-1. 到 [Releases](https://github.com/jasinco/course_query/releases) 下載符合你電腦的檔案並解壓縮。Apple 晶片的 Mac 選 `macos_arm64`，一般 Windows 電腦選 `windows_amd64`。
-2. 執行裡面的 `course-query`（Windows 是 `course-query.exe`）。
+到 [Releases](https://github.com/jasinco/course_query/releases) 下載符合你電腦的檔案。檔名裡的 `*` 是版本號，一般電腦選 `amd64`，ARM 處理器選 `arm64`。
 
-這些檔案沒有付費的開發者簽章，所以第一次執行時系統可能會擋下來：
+**Windows 11**
 
-- **Windows**：按「其他資訊」，再按「仍要執行」。
-- **macOS**：在解壓縮的資料夾裡執行 `xattr -d com.apple.quarantine course-query`，再執行 `./course-query`。
+1. 下載 `course-query-setup-*-amd64.exe` 並執行。只會安裝給目前的使用者，不需要系統管理員權限。
+2. 從開始功能表開啟「臺科大課程查詢」。
+
+安裝檔沒有付費的開發者簽章，所以 Windows 可能會擋下來，這時按「其他資訊」，再按「仍要執行」。不想安裝的話，下載 `course-query-*-windows-amd64.zip`，解壓縮後執行 `course-query.exe`。
+
+**Linux**
+
+需要 GTK 4.14 和 WebKitGTK 6.0 以上，例如 Ubuntu 24.04、Debian 13、Fedora 40，或更新的版本，以及 Arch Linux。
+
+| 發行版 | 下載 | 安裝 |
+|---|---|---|
+| Debian、Ubuntu | `course-query_*_amd64.deb` | `sudo apt install ./course-query_*_amd64.deb` |
+| Fedora | `course-query-*.x86_64.rpm` | `sudo dnf install ./course-query-*.x86_64.rpm` |
+| Arch Linux 和其他 | `course-query-*-linux-amd64.tar.gz` 和 `install.sh` | `sh install.sh course-query-*-linux-amd64.tar.gz` |
+
+三種方式都會在應用程式選單加上「臺科大課程查詢」，並加上 `course-query` 指令。`install.sh` 只安裝在你的家目錄，不需要 root，也會告訴你缺少哪個套件；移除時執行 `sh install.sh --uninstall`。
+
+Ubuntu 24.04 以上請用 `.deb`。它附有 AppArmor 設定檔，WebKitGTK 需要它才能在沙箱裡顯示網頁；用 `install.sh` 安裝的話，會改用瀏覽器開啟。
+
+**macOS**
+
+下載 `course-query-*-macos-arm64.zip`（Intel 處理器選 `amd64`）並解壓縮，在那個資料夾裡執行 `xattr -d com.apple.quarantine course-query`，再執行 `./course-query`。
+
+移除或更新程式都不會刪掉你的課表。
 
 ### 從原始碼執行
 
-需要 [Go](https://go.dev/dl/) 1.25、[Node.js](https://nodejs.org/) 22.12 和 [pnpm](https://pnpm.io/installation) 12 以上。
+需要 [Go](https://go.dev/dl/) 1.27.3、[Node.js](https://nodejs.org/) 22.12 和 [pnpm](https://pnpm.io/installation) 12 以上。
 
 ```sh
 git clone https://github.com/jasinco/course_query.git
@@ -40,13 +61,23 @@ pnpm --dir frontend build
 go run .
 ```
 
-兩種方式都會自動開啟瀏覽器到 <http://127.0.0.1:8765>。第一次執行要先下載課程資料，大約 20 秒。按 Ctrl+C 結束。
+兩種方式都會開啟視窗。第一次執行要先下載課程資料，大約 20 秒。
 
-如果 8765 連接埠被其他程式佔用，會依序改用 8766、8767、18765、28765，並顯示這次的網址。全部都被佔用時，程式會留在視窗裡說明原因：關掉佔用的程式後按 Enter 重試，或直接輸入另一個連接埠。
+### 視窗與瀏覽器
 
-同一時間只能執行一個 course-query，因為課表等資料存在 JSON 檔案裡，兩個程式同時寫會互相蓋掉。已經在執行時再開一次，只會打開原本的頁面；要換學期或連接埠，請先結束原本的程式。
+- **關閉視窗就會結束程式。** 視窗開著的時候，瀏覽器也可以用 <http://127.0.0.1:8765> 開啟同一份課表，兩邊的修改會同步。
+- **想一直用瀏覽器**，執行時加上 `-browser`，並在終端機按 Ctrl+C 結束。
+- **想讓程式留在背景**，用 `-open=false` 執行。之後再執行一次 `./course-query` 會開啟視窗，關掉視窗時背景的程式會繼續執行。
+- **匯出的 CSV** 會存到「下載」資料夾，並開啟那個資料夾。
+- **找不到網頁元件時**會改用瀏覽器開啟。視窗用系統的網頁元件顯示畫面，macOS 和 Windows 11 已經內建，Linux 的安裝套件會一起裝好 WebKitGTK。
+- **畫面不順時**，加上 `-browser` 改用瀏覽器。在 Linux 上，視窗預設用顯示卡繪圖，但 NVIDIA 官方驅動程式和虛擬機器除外，因為視窗可能會空白或打不開；這時用處理器繪圖，視窗越大越慢。可以用 `-gpu on` 試試看，視窗空白就改回來。
+- **選單**：在 Windows 和 Linux 上按 Alt 或 F10 會顯示，可以縮放畫面、重新載入，或改用瀏覽器開啟。
 
-程式停止回應時，開著的頁面會在下方提示。這段時間的修改會先留在瀏覽器，重新執行程式後自動存回。
+如果 8765 連接埠被其他程式佔用，會依序改用 8766、8767、18765、28765。全部都被佔用時會說明原因：關掉佔用的程式後重新開啟，或用 `-port` 指定別的。
+
+同一時間只能執行一個 course-query，因為課表等資料存在 JSON 檔案裡，兩個程式同時寫會互相蓋掉。已經在執行時再開一次，只會回到原本的視窗或頁面；要換學期或連接埠，請先結束原本的程式。
+
+程式停止回應時，開著的頁面會在下方提示。這段時間的修改會先留在頁面裡，重新執行程式後自動存回。
 
 ## 功能
 
@@ -56,6 +87,8 @@ go run .
 - **用時段找課**：在課表上點選或拖曳空白時段，只列出那些時段的課。關掉「顯示課表」會讓已選的課只剩外框，有課的時段也能選，方便找替代的課。
 - **排課表**：加入課程後會顯示總學分，並提醒衝堂。
 - **先試放再加入**：指著清單裡的一門課，課表上就會用白色標出它的時段，衝堂時變成紅色。
+- **看課表上的課**：指著課表上的一門課，就會展開完整課名、老師、時間、教室和你的留言，同一門課的其他時段也會亮起來。
+- **捲動**：清單的捲軸可以直接拉到任何一門課，也可以用 Page Up、Page Down、空白鍵、Home 和 End。滑鼠在課表那一側時，捲動的就是課表。
 - **留言**：每門課都可以寫一段只給自己看的提醒，例如「開學前問加簽」。按課名打開詳細資料就能寫，有留言的課在清單和課表上會有小標記，指著它就能看到內容。從課表移除課程不會刪掉留言，複製清單時也不會帶出去。
 - **收藏**：按課程旁邊的 ☆ 把它記下來，之後勾選「已收藏」就能只看這些課。收藏和課表分開，不會算進學分，從課表移除課程也不會取消收藏。
 - **匯出 CSV**：把課表存成可以用 Excel 開啟的檔案，包含時間、名額、志願、收藏和你的留言。要傳給別人之前，記得先看過留言那一欄。
@@ -75,20 +108,22 @@ go run .
 
 圖中的課表是範例。
 
-課表、留言、收藏和 AI 代理的建議存在你的電腦裡（`~/.config/course-query/` 的 `plan-1152.json`、`comments-1152.json`、`stars-1152.json` 和 `proposal-1152.json`，每學期各一個檔案），不會上傳。直接點兩下網頁檔使用時，則只存在瀏覽器裡。
+課表、留言、收藏和 AI 代理的建議存在你的電腦裡（Linux 是 `~/.config/course-query/`，Windows 是 `%AppData%\course-query\`，macOS 是 `~/Library/Application Support/course-query/`，裡面的 `plan-1152.json`、`comments-1152.json`、`stars-1152.json` 和 `proposal-1152.json`，每學期各一個檔案），不會上傳。直接點兩下網頁檔使用時，則只存在瀏覽器裡。
 
 > **注意：** 從選課系統存下來的網頁含有你的姓名和登入憑證，請不要分享或上傳。放在 `saved/` 資料夾裡的檔案會被 Git 忽略。
 
 ## 選項
 
-使用下載的執行檔時，把 `go run .` 換成 `./course-query`。
+使用安裝好的程式時，把 `go run .` 換成 `course-query`，Windows 的寫法見[命令列](#命令列)。
 
 | 指令 | 用途 |
 |---|---|
 | `go run .` | 開啟最新學期 |
 | `go run . -semester 1151` | 開啟指定學期（115 學年度第 1 學期） |
 | `go run . -port 9000` | 只用這個連接埠，不自動換成別的 |
-| `go run . -open=false` | 不自動開啟瀏覽器 |
+| `go run . -browser` | 用瀏覽器開啟，不用視窗 |
+| `go run . -open=false` | 只在背景執行，不開啟視窗或瀏覽器 |
+| `go run . -gpu on` | 在 Linux 上一律用顯示卡繪製視窗，`off` 則一律不用 |
 | `go run . -download` | 在目前的資料夾產生 `courses.js`。在 `frontend/dist` 裡執行 `go run ../.. -download`，之後就可以直接點兩下那裡的 `index.html` 使用 |
 
 ## 命令列
@@ -114,7 +149,13 @@ go run .
 | `./course-query grades CS1006302` | 過去成績 |
 | `./course-query help` | 所有指令和篩選條件 |
 
-從原始碼執行時，把 `./course-query` 換成 `go run .`。加上 `-json` 會輸出 JSON，方便程式讀取。
+用安裝套件或 `install.sh` 裝好的，可以省略 `./`。從原始碼執行時，把 `./course-query` 換成 `go run .`。加上 `-json` 會輸出 JSON，方便程式讀取。
+
+在 Windows 的 PowerShell 裡，先執行這一行，之後就可以在同一個視窗用 `course-query` 開頭的指令：
+
+```powershell
+Set-Alias course-query "$env:LOCALAPPDATA\Programs\course-query\course-query.exe"
+```
 
 在這個資料夾裡使用 Claude Code 時，它會透過 `.claude/skills/course-planner` 學會這些指令，可以直接請它幫忙找課。
 
@@ -128,7 +169,7 @@ go run .
 
 之後打開一門課的詳細資料時，就會查詢那門課，結果在電腦裡保留一週。如果是同一位老師的成績，課程列表也會顯示 GPA。
 
-Token 像密碼一樣，只存在你的電腦裡（`~/.config/course-query/myntust-token`），請不要分享。不想用了，刪除那個檔案即可。
+Token 像密碼一樣，只存在你的電腦裡（和課表同一個資料夾的 `myntust-token`），請不要分享。不想用了，刪除那個檔案即可。
 
 ## Firefox 外掛
 
@@ -201,6 +242,9 @@ make plugin   # 產生 course-query.xpi
 | `proposal.go`、`suggest.go` | AI 代理建議的志願序，以及它的指令 |
 | `csv.go` | 匯出 CSV |
 | `names.go` | 系所代碼與課程標籤 |
+| `window.go`、`console_*.go` | 程式的視窗、選單和錯誤訊息，以及 Windows 的主控台 |
+| `mygo.config.ts`、`tools/winres/` | 安裝檔的設定，以及 Windows 執行檔的圖示和版本 |
+| `tools/try/` | 在 GitHub Actions 上安裝並開啟視窗的檢查 |
 | `plugins/firefox/` | Firefox 外掛：`copy.js` 從學校複製清單，`rank.js` 把志願序帶回學校的頁面 |
 
 `go test ./...` 不會連線到學校網站。
@@ -215,17 +259,24 @@ make plugin   # 產生 course-query.xpi
 make package
 ```
 
-`dist/` 裡就會有各平台的壓縮檔、Firefox 外掛和校驗碼，也就是 Release 上的那些檔案。版本號取自 git 標籤，也可以自己指定，或只打包需要的平台：
+`dist/` 裡就會有各平台的安裝檔和壓縮檔、Firefox 外掛和校驗碼，也就是 Release 上的那些檔案。Windows 和 Linux 的檔案由 [mygo](https://github.com/egoist/mygo) 依照 `mygo.config.ts` 產生。在 Linux 上要產生 Windows 的安裝檔，需要先安裝 [NSIS](https://nsis.sourceforge.io)，沒有的話會略過。版本號取自 git 標籤，也可以自己指定，或只打包需要的平台：
 
 ```sh
-make package VERSION=v0.3.0 PLATFORMS="linux/amd64 windows/amd64"
+make package VERSION=v0.5.0 PLATFORMS="linux/amd64 windows/amd64"
+```
+
+Arch Linux 可以把它做成套件，用 pacman 管理：
+
+```sh
+make package PLATFORMS=linux/amd64
+cd build/linux-amd64 && makepkg -si
 ```
 
 只要外掛的話用 `make plugin`，會產生 `course-query.xpi`。
 
 ### 發佈新版本
 
-先在 [CHANGELOG.md](CHANGELOG.md) 加上新版本的一段，它會成為 Release 頁面的說明。推送版本標籤後，GitHub Actions 會在 Linux、macOS 和 Windows 上測試，再執行 `make package` 並建立 Release：
+先在 [CHANGELOG.md](CHANGELOG.md) 加上新版本的一段，它會成為 Release 頁面的說明。推送版本標籤後，GitHub Actions 會在 Linux、macOS 和 Windows 上測試，執行 `make package`，在 Windows 11 和 Ubuntu 上實際安裝並開啟視窗，都成功才建立 Release：
 
 ```sh
 git tag -m v0.2.0 v0.2.0

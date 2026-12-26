@@ -21,13 +21,16 @@ import (
 
 const help = `Course-query is a course search and timetable planner for NTUST.
 
-  course-query [options]            open the page
+  course-query [options]            open the planner in a window; closing it stops the planner
   course-query COMMAND [...]        use the planner that is already running
 
 Options:
   -semester 1151    a particular semester; the latest one if left out
   -port 9000        only this port for the local page; if left out, 8765, or else 8766, 8767, 18765 or 28765
-  -open=false       do not open the browser
+  -browser          use the browser instead of a window
+  -open=false       open neither, and run until stopped
+  -gpu on|off       on Linux, draw the window on the graphics card or not; by default it does
+                    unless the driver is known to fail
   -download         write courses.js to the current folder and stop
   -version          print the version and stop
 

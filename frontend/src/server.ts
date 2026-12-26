@@ -4,7 +4,8 @@ import {comments} from './comments';
 import type {Own, Texts} from './own';
 import {change, plan, setPlan, type Plan} from './plan';
 import {offer, proposal, setProposal, type Proposal} from './proposal';
-import {checkFilters, filters, rewind, setClassList} from './search';
+import {toTop} from './scroll';
+import {checkFilters, filters, setClassList} from './search';
 import {stars} from './stars';
 import {toast} from './toast';
 
@@ -76,7 +77,7 @@ export async function findClass(key: string, name: string, signal: AbortSignal) 
     if (signal.aborted) return;
     if (!ok) { console.warn(data.error); setAsking({key, state: 'failed', until: data.until}); }
     else if (!data.courses.length) setAsking({key, state: 'none'});
-    else { setClassList({key, name, codes: new Set(data.courses), others: data.others}); setAsking(null); rewind(); }
+    else { setClassList({key, name, codes: new Set(data.courses), others: data.others}); setAsking(null); toTop(); }
   } catch (e) {
     if (signal.aborted) return;
     console.warn(e);
@@ -119,13 +120,14 @@ export async function send(p = plan(), semester = catalog().semester) {
   send();
 }
 function receive(p: Saved, text?: string, undone?: () => void) {
-  const {codes, term} = plan(), moved = term && term !== p.semester;
+  // A browser or a window that has never shown a timetable before has nothing that could have been replaced.
+  const {codes, term} = plan(), moved = term && term !== p.semester, first = !term && !codes.length;
   rev = p.rev;
   stored = JSON.stringify([p.courses, p.wishes, p.required]);
   if (stored === mine(plan())) { setPlan(now => ({...now, term: p.semester})); flush(); return; }
   // All in one step: a timetable with the new semester and the old courses would be sent back at once.
   change({term: p.semester, codes: [...codes.filter(c => p.courses.includes(c)), ...p.courses.filter(c => !codes.includes(c))].sort((a, b) => p.courses.indexOf(a) - p.courses.indexOf(b)),
-    wish: p.wishes, must: p.required, ...(moved && {list: [], seen: false})}, moved ? `課表已換成 ${p.semester} 學期的` : text ?? '課表已在別處更新', undone);
+    wish: p.wishes, must: p.required, ...(moved && {list: [], seen: false})}, moved ? `課表已換成 ${p.semester} 學期的` : text ?? (first ? undefined : '課表已在別處更新'), undone);
 }
 
 /* ---- the ranking that agents propose ---- */

@@ -10,6 +10,7 @@ import {framed, importFile, openImport, setFramed, syllabus} from './dialogs';
 import {HEAD} from './import';
 import {askOdds, askOffer, oddsKey, offerKey} from './odds';
 import {plan, planned} from './plan';
+import {scrollKey} from './scroll';
 import {activeClass, classKey, setFree} from './search';
 import {className, findClass, lost, send, sendOwn, setLost} from './server';
 import {stars} from './stars';
@@ -80,6 +81,7 @@ function Planner() {
     addEventListener('pointerdown', () => by('mouse'), {signal, capture: true});
     addEventListener('keydown', e => { if (e.key === 'Tab') by('keys'); }, {signal, capture: true});
     addEventListener('keydown', e => {
+      if (!document.querySelector('dialog[open],:popover-open') && scrollKey(e)) return;
       if (e.key !== '/' || /INPUT|TEXTAREA/.test((e.target as Element).tagName) || document.querySelector('dialog[open],:popover-open')) return;
       e.preventDefault();
       setView('find');

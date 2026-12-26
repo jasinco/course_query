@@ -36,6 +36,8 @@ export function Choose(props: {
   width?: number; end?: boolean; hidden?: boolean;
 }) {
   const [typed, setTyped] = createSignal(''), [at, setAt] = createSignal('');
+  /** Most panels are never opened, so their choices are only drawn once one is. */
+  const [opened, setOpened] = createSignal(false);
   let button!: HTMLButtonElement, panel!: HTMLDivElement, list!: HTMLDivElement, box: HTMLInputElement | undefined;
   const width = () => props.width ?? 240, usual = () => props.usual ?? '';
   const on = (c: Choice) => props.many && c.code ? props.value.includes(c.value) : c.value === props.value;
@@ -65,6 +67,7 @@ export function Choose(props: {
     panel.style.setProperty('--y', `${Math.max(12, Math.min(bottom + 6, innerHeight - height))}px`);
     if (box) box.value = '';
     setTyped('');
+    setOpened(true);
     setAt(props.choices.find(on)?.value ?? '');
     // The browser moves there as it opens the panel, so that no key is lost. On a phone the keyboard would cover the list, so
     // it waits until the box is touched.
@@ -91,13 +94,13 @@ export function Choose(props: {
       <Show when={props.search}><input ref={box} type="text" class="find" role="combobox" autocomplete="off" spellcheck={false} enterkeyhint="done" aria-expanded="true" aria-controls={`${props.id}-list`} aria-activedescendant={row(at())} aria-label={`搜尋${props.label}`} placeholder={props.search}
         onInput={e => { setTyped(e.currentTarget.value); flush(); setAt(typed().trim() ? listed()[0]?.value ?? '' : props.value); show(); }} /></Show>
       <div ref={list} id={`${props.id}-list`} class={['choices', {many: !!props.many}]} role="listbox" tabindex="-1" aria-label={props.label} aria-multiselectable={props.many ? 'true' : undefined} aria-activedescendant={row(at())}>
-        <For each={groups()} keyed={g => g.name}>{g => <div role="group" aria-label={g().name || undefined}>
+        <Show when={opened()}><For each={groups()} keyed={g => g.name}>{g => <div role="group" aria-label={g().name || undefined}>
           <Show when={g().name}><p aria-hidden="true">{g().name}</p></Show>
           <div class="cols"><For each={g().of} keyed={c => c.value}>{c =>
             <div role="option" id={row(c().value)} class={{at: at() === c().value}} data-value={c().value} aria-selected={on(c()) ? 'true' : 'false'} onPointerMove={() => setAt(c().value)} onClick={() => pick(c())}>
               <Show when={c().code}><span class="code">{c().code}</span></Show><span class="name">{c().text}</span>
               <Show when={c().count !== undefined}><span class="n">{`${typed().trim() && c().away ? `${c().away} ` : ''}${c().count}`}</span></Show></div>}</For></div>
-        </div>}</For>
+        </div>}</For></Show>
         <Show when={!listed().length}><p>沒有符合的{props.label}</p></Show>
       </div>
       <Show when={props.done}><button type="button" class="solid done" onClick={() => panel.hidePopover()}>{props.done}</button></Show>

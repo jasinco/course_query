@@ -1,9 +1,10 @@
-import {createEffect, createMemo, For, Show} from 'solid-js';
+import {createEffect, createMemo, createSignal, For, onSettled, Show} from 'solid-js';
 import {LIVE, asOf, catalog, deptName, DIMS, fmt, semesterName, type Course} from '../catalog';
 import {setDetail} from '../dialogs';
 import {sayAll} from '../periods';
 import {glaze, inPlan, rankOf, toggle} from '../plan';
-import {activeClass, anyFilter, classKey, countOf, elsewhere, filters, flipDim, free, hits, narrow, otherLevel, pickGroup, pickLevel, pickStars, pickYear, resetFilters, setPointed, showMore, shown, starCount, wrong} from '../search';
+import {activeClass, anyFilter, classKey, countOf, elsewhere, filters, flipDim, free, hits, narrow, otherLevel, pickGroup, pickLevel, pickStars, pickYear, resetFilters, setPointed, starCount, wrong} from '../search';
+import {far, glide, look, measure, passed, span} from '../scroll';
 import {asking, className, grades, hour, pull, pulling} from '../server';
 import {Choose, type Choice} from './Choose';
 import {Bubble} from './Comment';
@@ -109,17 +110,19 @@ function Seats(props: {course: Course}) {
 /** The list shows a past GPA only if the same teacher gave it. */
 const gpa = (code: string) => { const g = grades[code]; return g?.sameTeacher ? `　GPA ${g.gpa.toFixed(2)}` : ''; };
 
-function Row(props: {course: Course}) {
+function Row(props: {course: Course; at: number}) {
   const code = () => props.course.code, on = () => inPlan(code());
   const trouble = createMemo(() => free() ? null : conflict(props.course));
   const tags = () => [...(props.course.closed ? ['不開放自選'] : []), ...props.course.tags];
-  return <li data-code={code()} onPointerOver={() => setPointed(code())} onFocusIn={() => setPointed(code())}>
+  return <li data-code={code()} style={{'grid-area': `${Math.floor(props.at / span().across) + 1}/${props.at % span().across + 1}`}} aria-posinset={props.at + 1} aria-setsize={hits().length}>
     <div class="what">
       <button type="button" class="open num" data-act="info" data-code={code()} onClick={() => setDetail(code())}><b>{props.course.name}<Bubble code={code()} /></b>{' '}
         <span class="meta"><span class="when">{props.course.when}</span>{`　${props.course.credit} 學分　${props.course.req ?? ''}修${props.course.dim ? `　${props.course.dim} 向度` : ''}`}<span data-gpa={code()}>{gpa(code())}</span></span>{' '}
         <span class="meta"><span class="code">{code()}</span>{`　${props.course.teacher || '教師未定'}　${deptName(props.course.dept)}`}</span></button>
-      <Show when={trouble()}>{t => <div class={t().class}>{t().text}</div>}</Show>
-      <Show when={rankOf(code()) || tags().length}><div class="tags"><Show when={rankOf(code())}>{no => <span class="tag glaze hue num" style={glaze(code())}>{`志願 ${no()}`}</span>}</Show><For each={tags()}>{tag => <span class="tag">{tag}</span>}</For></div></Show>
+      <Show when={trouble() || rankOf(code()) || tags().length}><div class="tags">
+        <Show when={trouble()}>{t => <span class={t().class}>{t().text}</span>}</Show>
+        <Show when={rankOf(code())}>{no => <span class="tag glaze hue num" style={glaze(code())}>{`志願 ${no()}`}</span>}</Show>
+        <For each={tags()}>{tag => <span class="tag">{tag}</span>}</For></div></Show>
     </div>
     <Seats course={props.course} />
     <Star code={code()} />
@@ -128,31 +131,60 @@ function Row(props: {course: Course}) {
   </li>;
 }
 
-export function Find() {
-  let more!: HTMLButtonElement;
-  const rest = () => hits().length - shown();
-  /* The list goes on by itself, well before its end is in view. Each step is watched anew, because in a large window one may
-     not be enough. The button is for whoever is faster. */
-  createEffect(() => rest() > 0 && [shown(), hits()], going => {
-    if (!going) return;
-    const near = new IntersectionObserver(seen => { if (seen.some(s => s.isIntersecting)) showMore(); }, {root: more.closest('#find'), rootMargin: '0px 0px 1200px'});
-    near.observe(more);
-    return () => near.disconnect();
+function List() {
+  let list!: HTMLUListElement;
+  const all = createMemo(() => hits().map((course, at) => ({course, at})));
+  /** The row with the focus stays, however far away it is scrolled. Otherwise the keyboard would lose its place. */
+  const [held, setHeld] = createSignal('');
+  const rows = createMemo(() => {
+    const {from, to, across} = span(), some = all().slice(from * across, to * across);
+    const kept = held() && !some.some(r => r.course.code === held()) && all().find(r => r.course.code === held());
+    return !kept ? some : kept.at < from * across ? [kept, ...some] : [...some, kept];
   });
+  onSettled(() => {
+    const box = list.closest('#find')!;
+    /* Rows that pass under a resting mouse are not being pointed at, so the timetable waits until the list stands still. */
+    let still = 0;
+    const under = () => (list.querySelector('li:hover') ?? list.querySelector('li:focus-within'))?.getAttribute('data-code') ?? '';
+    const point = (e: Event) => { if (!still) setPointed((e.target as Element).closest('li')?.dataset.code ?? ''); };
+    const scrolled = () => {
+      look();
+      setPointed('');
+      clearTimeout(still);
+      still = setTimeout(() => { still = 0; setPointed(under()); }, 140);
+    };
+    const listeners = new AbortController(), {signal} = listeners;
+    box.addEventListener('scroll', scrolled, {signal, passive: true});
+    list.addEventListener('pointerover', point, {signal});
+    list.addEventListener('focusin', e => { point(e); setHeld((e.target as Element).closest('li')?.dataset.code ?? ''); }, {signal});
+    // On its way to the next button of a row the focus has not left it, and a held row would be gone before it arrived.
+    list.addEventListener('focusout', e => { if (!list.contains(e.relatedTarget as Node | null)) { setPointed(''); setHeld(''); } }, {signal});
+    list.addEventListener('pointerleave', () => setPointed(''), {signal});
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(box);
+    sizes.observe(list);
+    measure();
+    return () => { listeners.abort(); sizes.disconnect(); clearTimeout(still); };
+  });
+  return <ul ref={list} id="list" style={{'--lines': Math.ceil(hits().length / span().across)}}>
+    <For each={rows()} keyed={r => r.course.code}>{r => <Row course={r().course} at={r().at} />}</For>
+  </ul>;
+}
+
+export function Find() {
+  const first = () => passed() ? hits()[passed()] : undefined;
   return <main id="find">
     <Source class="narrow" />
     <Filters />
     <div id="results">
     <div id="head">
-      <h2 id="count" class="num" aria-live="polite"><b>{fmt(hits().length)}</b>{' 門課'}</h2>
+      <h2 id="count" class="num"><b aria-live="polite">{fmt(hits().length)}</b>{' '}<span>門課</span><Show when={first()}>{c => <small aria-hidden="true">{`第 ${fmt(passed() + 1)} 門${filters.sort ? '' : `，${deptName(c().dept)}`}`}</small>}</Show></h2>
+      <button type="button" id="up" title="回到最上面" aria-label="回到最上面" hidden={!far()} onClick={() => glide(document.getElementById('find')!, -Infinity)}><Tick d="M9 15V3M4 8l5-5 5 5" /></button>
       <button type="button" class="link" id="reset" data-act="reset" hidden={!anyFilter()} onClick={() => resetFilters()}>清除條件</button>
       <Choose id="sort" label="排序" quiet end value={filters.sort} onPick={sort => narrow({sort})} choices={[['', '預設排序'], ['left', '剩餘名額多的在前'], ['hot', '選課人數多的在前'], ['time', '上課時間早的在前'], ['credit', '學分多的在前']].map(([value, text]) => ({value, text}))} />
     </div>
     <Slots />
-    <ul id="list" onPointerLeave={() => setPointed('')} onFocusOut={() => setPointed('')}>
-      <For each={hits().slice(0, shown())} keyed={c => c.code}>{c => <Row course={c()} />}</For>
-    </ul>
-    <button ref={more} type="button" class="link" id="more" data-act="more" hidden={rest() <= 0} onClick={showMore}>{`顯示更多（還有 ${fmt(Math.max(0, rest()))} 門）`}</button>
+    <List />
     <div id="none" hidden={hits().length > 0}><p id="why" role="status">{wrong() || (filters.star && !starCount() ? '還沒有收藏的課。按課程旁邊的星號，就能在這裡找到它。' : '沒有符合的課。試著減少關鍵字，或清除條件。')}</p>
       <button type="button" class="link" id="wider" data-act="wider" hidden={!elsewhere()} onClick={() => narrow({level: otherLevel()})}>{`看${filters.level === 'ug' ? '研究所' : '大學部'}的 ${fmt(elsewhere())} 門`}</button></div>
     </div>

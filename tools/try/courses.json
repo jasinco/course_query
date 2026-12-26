@@ -1,0 +1,11 @@
+{
+  "asof": "NOW",
+  "semester": "1152",
+  "tags": [],
+  "depts": {"CS": "資訊工程系", "TC": "通識教育中心"},
+  "courses": [
+    {"code": "CS1000301", "name": "測試用的程式設計", "teacher": "王小明", "credit": 3, "req": "必", "enrolled": 40, "cap": 50, "slots": ["M3", "M4", "R2"], "room": ["TR-212"]},
+    {"code": "CS2000301", "name": "測試用的演算法", "teacher": "陳小華", "credit": 3, "req": "必", "enrolled": 55, "cap": 50, "slots": ["T6", "T7", "T8"], "room": ["IB-101"]},
+    {"code": "TCG000301", "name": "測試用的通識課", "teacher": "林小美", "dim": "A", "credit": 2, "req": "選", "enrolled": 10, "cap": 60, "slots": ["F3", "F4"], "room": ["TR-313"]}
+  ]
+}

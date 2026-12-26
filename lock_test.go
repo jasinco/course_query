@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOnlyOneHoldsTheLock(t *testing.T) {
@@ -36,6 +37,8 @@ func TestOnlyOneHoldsTheLock(t *testing.T) {
 
 func TestAloneWhileAnotherIsSilent(t *testing.T) {
 	said := logged(t)
+	defer func(usual time.Duration) { patience = usual }(patience)
+	patience = 100 * time.Millisecond
 	dir := t.TempDir()
 	first, err := lockFiles(dir)
 	if err != nil {
@@ -55,6 +58,25 @@ func TestAloneWhileAnotherIsSilent(t *testing.T) {
 	}
 	if n := strings.Count(said.String(), "already running"); n != 3 {
 		t.Errorf("explained %d times, want 3:\n%s", n, said)
+	}
+}
+
+// Two starts at almost the same time: the second must not complain that the first is silent.
+func TestAloneWaitsForOneThatIsStarting(t *testing.T) {
+	s := testStore(t)
+	first, err := lockFiles(s.plans.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		if err := notePort(first, serving(t, s.handler())); err != nil {
+			t.Error(err)
+		}
+	}()
+	if lock, port, now, err := alone(s.plans.dir, []int{free(t)}, nil); err != nil || lock != nil || now == nil {
+		t.Errorf("%v, port %d, %v, %v", lock, port, now, err)
 	}
 }
 

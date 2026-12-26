@@ -182,7 +182,9 @@ Fields and rows are square. Small things are slightly rounded, like a tile edge:
 
 ### Result
 - A row between hairlines: the name, two lines of facts, the seats with a thin bar, the star, and the add button. The syllabus and the comment are in the details, which a click on the name opens. No picture: the week on the right shows where the course goes.
-- The list goes on by itself while it is scrolled, 50 courses at a time. The button for more is only seen by someone who outruns it.
+- All rows are equally high (112px, or 148px on a phone) and each line of text is cut with an ellipsis. So the list has its full length from the start, the scrollbar reaches any course, and only the rows near the view are drawn.
+- While the list is scrolled, small print over 門課 says which course is at the top, and a button leads back up. The timetable shows nothing of the rows that pass under a resting mouse.
+- Page Up, Page Down, Space, Home, End and the arrows always scroll something: the side under the mouse, or else the list.
 
 ### Star
 - An outline in the softer ink; solid ink once it is on. It has no colour of its own, because on this page a colour says something about the timetable.

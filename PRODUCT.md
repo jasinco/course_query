@@ -24,7 +24,7 @@ Every course is shown against the student's own week. Empty periods are painted 
 
 ## Operating Context
 
-- A small program runs on the student's own computer and opens the page in a browser. The page also works as a single file, without the program.
+- A small program runs on the student's own computer and shows the page in a window of its own, made with [mygo](https://github.com/egoist/mygo) from the system's web view. The same page opens in a browser, and works as a single file without the program.
 - Work goes back and forth between searching and the timetable, often dozens of times in one sitting.
 - Lists come in from two pages of the school's system, 選課清單 and 初選登記選課, by a Firefox plugin, by pasting, or from a saved page.
 - The ranking goes back to 初選登記選課 by the same plugin. The student sees the new order on the school's page and agrees before anything is sent. It uses the page's own steps, adds one course at a time, and never takes one off.

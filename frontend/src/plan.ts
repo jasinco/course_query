@@ -50,7 +50,7 @@ const hue = (code: string) => {
 export const glaze = (code: string) => rankOf(code) ? {'--h': hue(code)} : {'--tone': [...code].reduce((n, c) => n + c.charCodeAt(0), 0) % 3 - 1};
 
 export const shared = (a: Course, b: Course): Slot[] => a.slots.filter(s => b.slots.includes(s));
-const overlap = (a: Course, b: Course) => shared(a, b).length > 0;
+const overlap = (a: Course, b: Course) => a.week.some((day, i) => (day & b.week[i]) !== 0);
 /** Only one of two rivals can be taken. The first seven characters of a code name the course and the last two its
     section, so they match between sections. */
 const rivals = (a: Course, b: Course) => overlap(a, b) || a.code.slice(0, 7) === b.code.slice(0, 7);

@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+# Without AppArmor, or with one that is too old for the profile, nothing keeps the sandbox from starting.
+if [ "$1" = configure ] && aa-enabled --quiet 2>/dev/null; then
+	apparmor_parser --replace --write-cache /etc/apparmor.d/course-query || true
+fi
