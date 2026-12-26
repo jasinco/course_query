@@ -34,12 +34,15 @@ openbox >/dev/null 2>&1 &
 sleep 1
 
 say "Opening it from the applications menu"
+start=$(date +%s%3N)
 gtk-launch course-query
 until_ 200 curl -fs "$status" || fail "the planner does not answer"
 # The window has the class that the desktop entry names, or the taskbar shows it without its icon.
 window() { xdotool search --onlyvisible --class '^course-query$'; }
 until_ 200 window || fail "no window"
+echo "The window came after $(($(date +%s%3N) - start)) ms"
 sleep 6
+planner >/dev/null || fail "it has ended"
 import -window root "$shots/linux.png"
 # A page that did not draw is one flat colour.
 colours=$(convert "$shots/linux.png" -crop 1000x600+200+200 -format %k info:)
@@ -75,6 +78,16 @@ sudo apt-get remove -y course-query >/dev/null
 archive=$(ls "$dist"/course-query-*-linux-amd64.tar.gz)
 sh "$dist/install.sh" "$archive"
 ~/.local/bin/course-query -version
+
+say "Without the .deb's AppArmor profile it opens in the browser"
+browser=$(mktemp -d)
+printf '#!/bin/sh\necho "$1" > %s/opened\n' "$browser" > "$browser/xdg-open"
+chmod +x "$browser/xdg-open"
+PATH=$browser:$PATH ~/.local/bin/course-query &
+until_ 100 grep -q 8765 "$browser/opened" || fail "no browser"
+curl -fs "$status" >/dev/null || fail "the planner has ended"
+pkill -x course-query; until_ 50 gone planner
+
 sh "$dist/install.sh" --uninstall
 [ ! -e ~/.local/bin/course-query ] || fail "the command is still there"
 [ -e ~/.config/course-query/plan-1152.json ] || fail "the timetable went with the program"

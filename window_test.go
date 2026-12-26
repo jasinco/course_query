@@ -127,6 +127,27 @@ func TestFailuresAreShownWithoutGTK(t *testing.T) {
 	}
 }
 
+// WebKitGTK ends the program if it is refused its sandbox, so only a refusal counts, and not a bwrap that is elsewhere.
+func TestRefusedSandbox(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("there is no sandbox to start")
+	}
+	refuses := filepath.Join(t.TempDir(), "bwrap")
+	if err := os.WriteFile(refuses, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if sandboxStarts(refuses) {
+		t.Error("a refusal was not noticed")
+	}
+	if !sandboxStarts(filepath.Join(t.TempDir(), "missing")) {
+		t.Error("took a missing bwrap for a refusal")
+	}
+	t.Setenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS", "1")
+	if !sandboxStarts(refuses) {
+		t.Error("the user has turned the sandbox off, so it does not matter")
+	}
+}
+
 // Whoever starts the program from the desktop has no terminal, so the dialog has to say all of it.
 func TestFailuresAreExplained(t *testing.T) {
 	for name, c := range map[string]struct {

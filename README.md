@@ -33,6 +33,8 @@
 
 三種方式都會在應用程式選單加上「臺科大課程查詢」，並加上 `course-query` 指令。`install.sh` 只安裝在你的家目錄，不需要 root，也會告訴你缺少哪個套件；移除時執行 `sh install.sh --uninstall`。
 
+Ubuntu 24.04 以上請用 `.deb`。它附有 AppArmor 設定檔，WebKitGTK 需要它才能在沙箱裡顯示網頁；用 `install.sh` 安裝的話，會改用瀏覽器開啟。
+
 **macOS**
 
 下載 `course-query-*-macos-arm64.zip`（Intel 處理器選 `amd64`）並解壓縮，在那個資料夾裡執行 `xattr -d com.apple.quarantine course-query`，再執行 `./course-query`。

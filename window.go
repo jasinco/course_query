@@ -40,6 +40,7 @@ type window struct {
 	slow  bool
 }
 
+// noDisplay reports whether there is no desktop to show anything on.
 func noDisplay() bool {
 	return runtime.GOOS == "linux" && os.Getenv("WAYLAND_DISPLAY") == "" && os.Getenv("DISPLAY") == ""
 }
@@ -49,6 +50,9 @@ func noWindow() string {
 	if noDisplay() {
 		return "There is no display"
 	}
+	// Both take a moment, so they go side by side.
+	sandbox := make(chan bool, 1)
+	go func() { sandbox <- runtime.GOOS != "linux" || sandboxStarts("/usr/bin/bwrap") }()
 	if !mygo.WebViewAvailable() {
 		switch runtime.GOOS {
 		case "linux":
@@ -58,7 +62,20 @@ func noWindow() string {
 		}
 		return "This system cannot show a page in a window"
 	}
+	if !<-sandbox {
+		return "This system does not let WebKitGTK start its sandbox"
+	}
 	return ""
+}
+
+// sandboxStarts tries what WebKitGTK does before it shows a page. Where that is refused, WebKitGTK ends the whole program.
+// Ubuntu refuses it since 24.04 to programs without an AppArmor profile, which only the .deb brings (tools/deb).
+func sandboxStarts(bwrap string) bool {
+	if os.Getenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS") == "1" {
+		return true
+	}
+	var refused *exec.ExitError
+	return !errors.As(exec.Command(bwrap, "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "--unshare-all", "true").Run(), &refused)
 }
 
 // useCard lets WebKitGTK draw on the graphics card. By default mygo keeps it off, and a large window then shows only 12
@@ -181,8 +198,14 @@ func (w *window) show() error {
 func (w *window) url() string { return fmt.Sprintf("http://127.0.0.1:%d/", w.port) }
 
 func (w *window) open() *mygo.Window {
+	// A window that is larger than the screen has its title bar out of reach.
+	screen := mygo.Screen.PrimaryDisplay().WorkArea
+	width, height := 1280, 860
+	if screen.Width > 0 && screen.Height > 0 {
+		width, height = min(width, screen.Width), min(height, screen.Height)
+	}
 	win := mygo.NewWindow(mygo.WindowOptions{
-		Title: title, Width: 1280, Height: 860, MinWidth: 360, MinHeight: 480,
+		Title: title, Width: width, Height: height, MinWidth: 360, MinHeight: 480,
 		StateKey: "main", BackgroundColor: ground, AutoHideMenuBar: true,
 		Page: mygo.PageOptions{ZoomControl: true},
 	})

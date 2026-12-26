@@ -14,6 +14,9 @@ using System; using System.Runtime.InteropServices;
 public static class Native {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr w, IntPtr dc, uint flags);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, out Rect r);
+  public struct Rect { public int Left, Top, Right, Bottom; }
 }
 '@
 $null = [Native]::SetProcessDPIAware()
@@ -26,6 +29,18 @@ function Shoot($name) {
   $picture.Save("$Shots\$name.png")
   $picture
 }
+# The window alone, even if something else covers it, such as the settings that a new Windows 11 asks for.
+function Portray($window, $name) {
+  $r = [Native+Rect]::new()
+  $null = [Native]::GetWindowRect($window, [ref]$r)
+  $picture = [Drawing.Bitmap]::new($r.Right - $r.Left, $r.Bottom - $r.Top)
+  $to = [Drawing.Graphics]::FromImage($picture)
+  $dc = $to.GetHdc()
+  $null = [Native]::PrintWindow($window, $dc, 2) # 2: also what the graphics card has drawn
+  $to.ReleaseHdc($dc)
+  $picture.Save("$Shots\$name.png")
+  $picture, $r
+}
 function Fail($text) { $null = Shoot 'windows-failed'; throw $text }
 function Wait-For($seconds, $what, [scriptblock]$test) {
   $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -36,6 +51,8 @@ function Wait-For($seconds, $what, [scriptblock]$test) {
   Fail "$what (waited $seconds seconds)"
 }
 function Planner { Get-Process course-query -ErrorAction SilentlyContinue }
+# $null -ne 0 is true, so a planner that is not there yet has to be told apart from one with a window.
+$window = { $p = Planner; $p -and $p.MainWindowHandle -ne 0 }
 $answers = { (Invoke-RestMethod http://127.0.0.1:8765/api/status -TimeoutSec 3).semester -eq '1152' }
 
 Get-ComputerInfo OsName, OsBuildNumber, OsArchitecture | Format-List
@@ -60,7 +77,7 @@ foreach ($file in $exe, $shortcut) { if (-not (Test-Path $file)) { Fail "$file i
 Say 'Opening it from the Start menu'
 explorer.exe $shortcut
 $answered = Wait-For 60 'the planner does not answer' $answers
-$shown = Wait-For 60 'no window' { (Planner).MainWindowHandle -ne 0 }
+$shown = Wait-For 60 'no window' $window
 Write-Host ('It answered after {0:n1} s, and the window came {1:n1} s later' -f $answered, $shown)
 $planner = Planner
 if ($planner.MainWindowTitle -ne '臺科大課程查詢') { Fail "the window is called '$($planner.MainWindowTitle)'" }
@@ -70,10 +87,15 @@ if ($consoles) { Fail "a console opened with it: $($consoles.Name)" }
 $null = Wait-For 60 'no web view' { Get-Process msedgewebview2 }
 $null = [Native]::SetForegroundWindow($planner.MainWindowHandle)
 Start-Sleep 8
-$picture = Shoot 'windows'
+$null = Shoot 'windows'
+$picture, $r = Portray $planner.MainWindowHandle 'windows-window'
+$screen = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+Write-Host "The window is at $($r.Left),$($r.Top) to $($r.Right),$($r.Bottom) on a screen of $screen"
+# Windows counts an invisible border of some pixels as a part of the window, except at the top.
+if ($r.Top -lt $screen.Top -or $r.Left -lt $screen.Left - 16 -or $r.Right -gt $screen.Right + 16) { Fail 'the window is larger than the screen' }
 # A page that did not draw is one flat colour.
-$middle = $picture.Width / 2; $seen = @{}
-foreach ($y in 100..($picture.Height - 200)) { foreach ($x in 0..99) { $seen[$picture.GetPixel($middle - 300 + 6 * $x, $y).ToArgb()] = 1 } }
+$seen = @{}
+foreach ($y in 100..($picture.Height - 100)) { foreach ($x in 1..99) { $seen[$picture.GetPixel($picture.Width * $x / 100, $y).ToArgb()] = 1 } }
 Write-Host "$($seen.Count) colours in the window"
 if ($seen.Count -lt 30) { Fail 'the window is blank' }
 
@@ -103,7 +125,7 @@ Say 'A port in use is explained'
 $other = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 8765)
 $other.Start()
 explorer.exe $shortcut
-$null = Wait-For 30 'no dialog' { (Planner).MainWindowHandle -ne 0 }
+$null = Wait-For 30 'no dialog' $window
 Start-Sleep 2
 $null = Shoot 'windows-port'
 $null = (Planner).CloseMainWindow()

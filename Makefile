@@ -59,6 +59,7 @@ package: $(PAGE) $(PLUGIN)
 		case $$os in \
 		linux) \
 			TARGET=$$target MYGO_LDFLAGS="-X main.version=$(VERSION)" go tool mygo build -platform $$target -version "$(NUMBER)"; \
+			go run ./tools/deb $$out/*.deb; \
 			cp $$out/*.tar.gz $$out/*.deb $$out/*.rpm $$out/install.sh dist/;; \
 		windows) \
 			TARGET=$$target MYGO_LDFLAGS="-X main.version=$(VERSION) -H=windows" go tool mygo build -platform $$target -version "$(NUMBER)"; \
