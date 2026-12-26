@@ -75,7 +75,6 @@ function Info(props: {course: Course}) {
     setDetail('');
     setView('find');
     resetFilters({q, level: ''});
-    document.getElementById('find')!.scrollTop = 0;
   };
   const added = () => inPlan(code()), full = () => c().left <= 0;
   const Fact = (p: {name: string; when?: unknown; children: Element}) => <Show when={p.when === undefined || p.when}><div><dt>{p.name}</dt><dd>{p.children}</dd></div></Show>;

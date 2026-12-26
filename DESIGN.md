@@ -182,7 +182,9 @@ Fields and rows are square. Small things are slightly rounded, like a tile edge:
 
 ### Result
 - A row between hairlines: the name, two lines of facts, the seats with a thin bar, the star, and the add button. The syllabus and the comment are in the details, which a click on the name opens. No picture: the week on the right shows where the course goes.
-- The list goes on by itself while it is scrolled, 50 courses at a time. The button for more is only seen by someone who outruns it.
+- All rows are equally high (112px, or 148px on a phone) and each line of text is cut with an ellipsis. So the list has its full length from the start, the scrollbar reaches any course, and only the rows near the view are drawn.
+- While the list is scrolled, small print over 門課 says which course is at the top, and a button leads back up. The timetable shows nothing of the rows that pass under a resting mouse.
+- Page Up, Page Down, Space, Home, End and the arrows always scroll something: the side under the mouse, or else the list.
 
 ### Star
 - An outline in the softer ink; solid ink once it is on. It has no colour of its own, because on this page a colour says something about the timetable.
@@ -202,6 +204,7 @@ Fields and rows are square. Small things are slightly rounded, like a tile edge:
 ### Timetable
 - Bare tiles are 7.5% white, or 4% in the evening. A course covers its tiles and the grout between them. Backups are narrow numbered strips beside the course they stand in for.
 - Pointing at a result lays it on the week in white, or ember if it clashes, and the other courses step back.
+- Pointing at a course opens it into a card in its own glaze, a shade lighter: the full name, the teacher, the time, the room and the user's comment. Its other periods light up and the rest of the week steps back. The card takes no pointer events, so what it covers can still be reached. It has a shadow and never an outline.
 - An added course lands in white and then takes its glaze.
 
 ### Odds
@@ -225,6 +228,7 @@ Fields and rows are square. Small things are slightly rounded, like a tile edge:
 - **Do** keep motion at 0.6s or less, for a change of state only, and off for those who ask for less.
 
 ### Don't:
+- **Don't** show the focus ring after a click. It is for the keyboard (Tab), and for fields to type in.
 - **Don't** draw grid lines or white cells in the empty timetable. The user asked for it not to look like Excel.
 - **Don't** put a small map or picture in the results. The user had it removed.
 - **Don't** give a wish a hue near matcha (about 118) or ember (about 33).

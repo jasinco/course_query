@@ -3,7 +3,8 @@ import {LIVE, asOf, catalog, deptName, read, setCatalog, type Source} from './ca
 import {comments} from './comments';
 import type {Own, Texts} from './own';
 import {change, plan, setPlan, type Plan} from './plan';
-import {checkFilters, filters, rewind, setClassList} from './search';
+import {toTop} from './scroll';
+import {checkFilters, filters, setClassList} from './search';
 import {stars} from './stars';
 import {toast} from './toast';
 
@@ -75,7 +76,7 @@ export async function findClass(key: string, name: string, signal: AbortSignal) 
     if (signal.aborted) return;
     if (!ok) { console.warn(data.error); setAsking({key, state: 'failed', until: data.until}); }
     else if (!data.courses.length) setAsking({key, state: 'none'});
-    else { setClassList({key, name, codes: new Set(data.courses), others: data.others}); setAsking(null); rewind(); }
+    else { setClassList({key, name, codes: new Set(data.courses), others: data.others}); setAsking(null); toTop(); }
   } catch (e) {
     if (signal.aborted) return;
     console.warn(e);

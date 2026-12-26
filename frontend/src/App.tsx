@@ -10,6 +10,7 @@ import {framed, importFile, openImport, setFramed, syllabus} from './dialogs';
 import {HEAD} from './import';
 import {askOdds, oddsKey} from './odds';
 import {plan, planned} from './plan';
+import {scrollKey} from './scroll';
 import {activeClass, classKey, setFree} from './search';
 import {className, findClass, lost, send, sendOwn, setLost} from './server';
 import {stars} from './stars';
@@ -70,7 +71,13 @@ function Planner() {
       const text = e.clipboardData?.getData('text') ?? '';
       if ((e.target as Element).id !== 'ptext' && HEAD.test(text)) { e.preventDefault(); openImport(text); }
     }, {signal});
+    /* WebKit rings whatever gets the focus from the page itself, even after a click: the first button of the popup, and the
+       course that opened it. The ring is for those who go from one to the next by keyboard. */
+    const by = (what: string) => { document.documentElement.dataset.by = what; };
+    addEventListener('pointerdown', () => by('mouse'), {signal, capture: true});
+    addEventListener('keydown', e => { if (e.key === 'Tab') by('keys'); }, {signal, capture: true});
     addEventListener('keydown', e => {
+      if (!document.querySelector('dialog[open],:popover-open') && scrollKey(e)) return;
       if (e.key !== '/' || /INPUT|TEXTAREA/.test((e.target as Element).tagName) || document.querySelector('dialog[open],:popover-open')) return;
       e.preventDefault();
       setView('find');

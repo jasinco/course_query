@@ -16,7 +16,7 @@ export function Syllabus(props: {course: Course}) {
 export function conflict(c: Course): {class: 'spare' | 'warn'; text: string} | null {
   if (joins(c)) return {class: 'spare', text: `可當備選，加入後排為志願 ${plan().wish.length + 1}`};
   const names = [...new Set(clashes(c).map(o => o.name))];
-  return names.length ? {class: 'warn', text: `與${names.join('、')}衝堂`} : null;
+  return names.length ? {class: 'warn', text: `衝堂：${names.join('、')}`} : null;
 }
 
 /** Several lines in one place. */

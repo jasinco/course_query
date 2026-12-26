@@ -3,7 +3,8 @@ import {LIVE, courseOf, fmt, nameOf, type Course} from '../catalog';
 import {openImport, setDetail} from '../dialogs';
 import {sayAll} from '../periods';
 import {copy, glaze, outcome, plan, planned, rankClashing, rankOf, shared, toggle, toggleWish, unranked, wipe} from '../plan';
-import {filters, free, hits, rewind, setFree} from '../search';
+import {toTop} from '../scroll';
+import {filters, free, hits, setFree} from '../search';
 import {savePlan} from '../server';
 import {setView} from '../storage';
 import {Bubble} from './Comment';
@@ -47,7 +48,7 @@ export function Board() {
       <button type="button" id="export" data-act="export" title="存成 CSV，可以用 Excel 開啟，包含你的留言" hidden={!LIVE || !plan().codes.length} onClick={savePlan}>匯出 CSV</button>
       <button type="button" id="wipe" data-act="wipe" hidden={!plan().codes.length} onClick={wipe}>清空</button>
       </div>
-      <button type="button" id="show" hidden={!some()} data-act="show" role="switch" aria-checked={free() ? 'false' : 'true'} onClick={() => { setFree(!free()); rewind(); }}>顯示課表</button>
+      <button type="button" id="show" hidden={!some()} data-act="show" role="switch" aria-checked={free() ? 'false' : 'true'} onClick={() => { setFree(!free()); toTop(); }}>顯示課表</button>
     </header>
     {/* A bar for each course that counts, as wide as its credits. */}
     <div id="strip" aria-hidden="true" hidden={!some()}><For each={outcome().taken.filter(c => c.credit > 0)} keyed={c => c.code}>{c =>
