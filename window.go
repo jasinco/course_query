@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"runtime"
+	"slices"
 
 	"github.com/egoist/mygo"
 	_ "github.com/egoist/mygo/locales/zh-Hant"
@@ -52,6 +54,29 @@ func noWindow() string {
 	return ""
 }
 
+// smoothOn reports whether WebKitGTK can be trusted to draw on the graphics card of the computer whose files are under
+// root. With NVIDIA's driver its window can stay blank. What the user has set for GTK comes first.
+func smoothOn(root string, getenv func(string) string) bool {
+	// A planner that was started again by another one finds the renderer that the first has set.
+	if gsk := getenv("GSK_RENDERER"); gsk != "" && gsk != "vulkan" {
+		return false
+	}
+	if getenv("GDK_DISABLE") != "" || getenv("GDK_DEBUG") != "" || getenv("WAYLAND_DISPLAY") == "" {
+		return false
+	}
+	if _, err := os.Stat(filepath.Join(root, "sys/module/nvidia")); err == nil {
+		return false
+	}
+	cards, _ := filepath.Glob(filepath.Join(root, "sys/class/drm/renderD*/device/driver"))
+	for _, card := range cards {
+		driver, err := os.Readlink(card)
+		if err != nil || !slices.Contains([]string{"i915", "xe", "amdgpu", "radeon"}, filepath.Base(driver)) {
+			return false
+		}
+	}
+	return len(cards) > 0
+}
+
 // claim reports whether this program may open the window for its port. If one is open already, that one comes to the
 // front instead.
 func (w *window) claim() bool {
@@ -69,6 +94,12 @@ func (w *window) show() error {
 	mygo.App.SetVersion(version)
 	mygo.App.SetLanguages("zh-Hant")
 	mygo.App.SetMenu(w.menu())
+	if runtime.GOOS == "linux" && smoothOn("/", os.Getenv) {
+		// By default mygo keeps WebKitGTK off the graphics card, and a large window then shows about 12 frames a
+		// second. A renderer that is named here, even mygo's own choice, keeps OpenGL on, which WebKitGTK needs.
+		mygo.App.SetDMABUFRenderer(mygo.DMABUFRendererAuto)
+		os.Setenv("GSK_RENDERER", "vulkan")
+	}
 	failed := make(chan error, 1)
 	mygo.App.WhenReady(func() {
 		win := w.open()

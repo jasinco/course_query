@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -93,5 +95,43 @@ func TestRunningPlannerIsRecognised(t *testing.T) {
 	}
 	if err := serve(testStore(t), planner, nowhere); err == nil || !strings.Contains(err.Error(), "-port") {
 		t.Errorf("a port in use: got %v", err)
+	}
+}
+
+func TestDrawingOnTheGraphicsCard(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux has a choice")
+	}
+	wayland := map[string]string{"WAYLAND_DISPLAY": "wayland-1"}
+	for name, c := range map[string]struct {
+		drivers []string
+		nvidia  bool
+		env     map[string]string
+		want    bool
+	}{
+		"Intel":             {[]string{"i915"}, false, wayland, true},
+		"AMD and Intel":     {[]string{"amdgpu", "xe"}, false, wayland, true},
+		"NVIDIA beside it":  {[]string{"i915"}, true, wayland, false},
+		"a virtual machine": {[]string{"virtio-pci"}, false, wayland, false},
+		"no card":           {nil, false, wayland, false},
+		"X11":               {[]string{"i915"}, false, nil, false},
+		"started again":     {[]string{"i915"}, false, map[string]string{"WAYLAND_DISPLAY": "wayland-1", "GSK_RENDERER": "vulkan"}, true},
+		"the user's choice": {[]string{"i915"}, false, map[string]string{"WAYLAND_DISPLAY": "wayland-1", "GSK_RENDERER": "cairo"}, false},
+	} {
+		root := t.TempDir()
+		for i, driver := range c.drivers {
+			card := filepath.Join(root, "sys/class/drm", "renderD"+strconv.Itoa(128+i), "device")
+			if err := errors.Join(os.MkdirAll(card, 0o755), os.Symlink("../../../../bus/pci/drivers/"+driver, filepath.Join(card, "driver"))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if c.nvidia {
+			if err := os.MkdirAll(filepath.Join(root, "sys/module/nvidia"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := smoothOn(root, func(name string) string { return c.env[name] }); got != c.want {
+			t.Errorf("%s: got %v", name, got)
+		}
 	}
 }
