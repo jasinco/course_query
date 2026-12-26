@@ -26,7 +26,7 @@ const help = `Course-query is a course search and timetable planner for NTUST.
 
 Options:
   -semester 1151    a particular semester; the latest one if left out
-  -port 9000        port of the local page (8765)
+  -port 9000        only this port for the local page; if left out, 8765, or else 8766, 8767, 18765 or 28765
   -open=false       do not open the browser
   -download         write courses.js to the current folder and stop
   -version          print the version and stop

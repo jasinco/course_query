@@ -15,12 +15,12 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -34,7 +34,7 @@ var version = "development"
 
 func main() {
 	semester := flag.String("semester", "", "such as 1152; the latest one if left out")
-	port := flag.Int("port", 8765, "port of the local page")
+	port := flag.Int("port", ports[0], "port of the local page")
 	open := flag.Bool("open", true, "open the page in the browser")
 	download := flag.Bool("download", false, "write courses.js to the current folder and stop")
 	about := flag.Bool("version", false, "print the version and stop")
@@ -45,6 +45,13 @@ func main() {
 		fmt.Println("course-query", version)
 		return
 	}
+	// A port that the user picked is the only one; otherwise there are others to fall back on.
+	candidates := ports
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "port" {
+			candidates = []int{*port}
+		}
+	})
 	if flag.NArg() > 0 {
 		// The running planner already has its semester, so only the port matters here.
 		flag.Visit(func(f *flag.Flag) {
@@ -53,13 +60,18 @@ func main() {
 				os.Exit(2)
 			}
 		})
+		if len(candidates) > 1 {
+			if found, _ := planners(candidates); len(found) > 0 {
+				*port = found[0]
+			}
+		}
 		os.Exit(runCommand(*port, flag.Args(), os.Stdin, os.Stdout, os.Stderr))
 	}
 	s, err := newStore(*semester)
 	if err == nil && *download {
 		err = s.export("courses.js")
 	} else if err == nil {
-		err = serve(s, *port, *open)
+		err = serve(s, candidates, *open)
 	}
 	if err != nil {
 		log.Fatal(err)
@@ -158,10 +170,23 @@ func (s *store) export(path string) error {
 	return replaceFile(path, b)
 }
 
-func serve(s *store, port int, open bool) error {
-	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+func serve(s *store, candidates []int, open bool) error {
+	semester := s.semester
+	if c := s.current.Load(); semester == "" && c != nil {
+		semester = c.Semester
+	}
+	listener, port, err := claim(candidates, semester, person(os.Stdin))
 	if err != nil {
-		return fmt.Errorf("%w\nIs it already running? Otherwise pick another port with -port", err)
+		return err
+	}
+	url := address(port)
+	if listener == nil {
+		// A second one would only be another way to change the same timetable.
+		log.Printf("Course-query is already running at %s  To start it anew, stop that one first", url)
+		if open {
+			openBrowser(url)
+		}
+		return nil
 	}
 	if s.current.Load() == nil {
 		log.Print("Downloading the courses for the first time. This takes about 20 seconds...")
@@ -169,8 +194,10 @@ func serve(s *store, port int, open bool) error {
 			return err
 		}
 	}
-	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
 	log.Printf("Open %s  (Ctrl+C to stop)", url)
+	if !slices.Contains(ports, port) {
+		log.Printf("Commands such as search need -port %d to find it", port)
+	}
 	if open {
 		openBrowser(url)
 	}

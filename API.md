@@ -14,7 +14,7 @@ A local HTTP API for agents and scripts. It searches NTUST (臺科大) courses, 
 
 ## Start
 
-The API is at `http://127.0.0.1:8765/api` while the program runs. If nothing answers, start it from the project folder:
+The API is at `http://127.0.0.1:8765/api` while the program runs. If another program has that port, it is on the first free one of 8766, 8767, 18765 and 28765; the program prints the address when it starts, and its commands find it by themselves. If nothing answers, start it from the project folder:
 
 ```sh
 go run . -open=false

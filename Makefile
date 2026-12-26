@@ -20,8 +20,9 @@ PLUGIN  := course-query.xpi
 build: $(PAGE)
 	go build -o course-query .
 
+# Without a PORT of your own, the program can fall back on another one.
 run: build
-	./course-query -port $(PORT) $(ARGS)
+	./course-query $(if $(filter-out file,$(origin PORT)),-port $(PORT)) $(ARGS)
 
 # The page takes its data from a planner. One that is already running is used and left alone; otherwise one runs until
 # this stops.
