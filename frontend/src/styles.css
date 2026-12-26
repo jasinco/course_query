@@ -88,7 +88,7 @@ body[data-view=find] #board,body[data-view=board] #find,body[data-view=board] #s
 .unpick{position:absolute;right:0;bottom:0;display:grid;place-items:center;width:34px;height:100%;max-height:38px;color:var(--on-strong)}.unpick:hover{background:rgb(255 255 255/.16)}.unpick .icon{width:16px;height:16px}
 /* All the choices at once, on moss, as the only thing in front of the sage. */
 .panel{position:fixed;inset:var(--y) auto auto var(--x);width:var(--w);max-width:calc(100vw - 24px);max-height:calc(100dvh - var(--y) - 12px);margin:0;padding:0;border:0;border-radius:var(--r);background:var(--wall);color:var(--ink);color-scheme:dark;box-shadow:0 0 0 1px var(--line),0 18px 50px rgb(0 0 0/.35);overflow:hidden}
-.panel:popover-open{display:flex;flex-direction:column}
+.panel:popover-open{display:flex;flex-direction:column;pointer-events:auto}
 /* A click beside the panel only closes it, and does not also choose a period or open a course. */
 body:has(.panel:popover-open) :is(#top,#board,#list,#more,#tabs){pointer-events:none}
 .panel .find{flex:none;height:52px;padding:0 20px;border:0;border-bottom:1px solid var(--line);background:none;font-size:16px;outline:0}.panel .find::placeholder{color:var(--soft);opacity:1}
@@ -229,6 +229,20 @@ body:has(.panel:popover-open) :is(#top,#board,#list,#more,#tabs){pointer-events:
 #plan .open .num{display:block;font-size:14px;color:var(--soft);word-break:keep-all;overflow-wrap:anywhere}
 #plan #ranked li{position:relative;scroll-margin:8px 0 84px}
 #ranked li>i{flex:none;width:36px;height:36px;border-radius:5px;font-style:normal;font-weight:800;font-size:20px;letter-spacing:-.03em;display:grid;place-items:center}
+/* The odds. A bar for each subject, in the colours of its wishes; what is left of it is the risk. */
+#odds header{display:flex;align-items:center;justify-content:space-between;gap:12px}#odds .pick{color:var(--soft);font-size:14px}
+#odds .chances{display:grid;gap:22px;margin:18px 0 26px}#odds .chances>li{display:block;padding:0;box-shadow:none}
+#odds h4{display:flex;align-items:baseline;gap:10px;font-size:16px}#odds h4 strong{margin-left:auto;font-size:20px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+#odds em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--red)}#odds .weak strong{color:var(--red)}
+#odds .bar{display:flex;gap:2px;height:8px;margin:7px 0 6px;border-radius:4px;background:var(--field);overflow:hidden}#odds .bar i{flex:0 1 auto}
+#odds li li,#odds #advice li{display:flex;align-items:center;gap:12px;min-height:38px;padding:3px 0;box-shadow:none;font-size:14px}
+#odds li li>i,#advice ol i{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:4px;font-style:normal;font-weight:700;font-size:13px}
+#odds .open{flex:1;min-height:32px;text-align:start}#odds .open:hover{text-decoration:underline;text-underline-offset:4px}#odds .open>span{display:inline-block;margin-right:8px;word-break:keep-all;overflow-wrap:anywhere}#odds .open .num{color:var(--soft);font-size:13px}
+#odds li>span{flex:none;color:var(--soft)}#odds li li>span{color:var(--ink)}
+#advice{padding:18px 20px 20px;border-radius:var(--r);background:var(--field)}#advice>p:only-child{margin:0}#advice ol{margin:10px 0 14px}
+#advice ol i:not(.glaze){box-shadow:inset 0 0 0 1.5px var(--ink)}#advice .fresh>span{color:var(--ink);font-weight:600}#advice .same>:is(.open,span){color:var(--soft)}
+#advice .gains{display:flex;flex-wrap:wrap;gap:4px 24px;margin:8px 0 2px}#odds #advice .gains li{min-height:0;gap:8px;color:var(--soft)}#advice .gains b{color:var(--ink)}
+#plan #odds .basis{margin:14px 0 0;font-size:13px}
 .grip{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:0 -16px 0 -13px;color:var(--soft);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .grip:hover{color:var(--ink)}.grip:active{cursor:grabbing}#ranked li:only-child .grip{display:none}
 .grip svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;fill:none}

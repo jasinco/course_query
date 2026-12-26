@@ -41,6 +41,8 @@ Commands:
   plan remove CODE...          remove courses
   plan rank CODE [-at N]       make a course ranked choice N; the last one if left out
   plan unrank CODE...          keep a course, but not as a ranked choice
+  plan odds [-growth 0|30|100] the chance of each ranked choice, by subject, and a better order if there is one;
+                               -growth is how many percent more may register (30), -apply saves the better order
   plan set < plan.json         replace the timetable, as PUT /api/plan does
   class CS 1                   what the school lists for a department and year
   grades [CODE...]             past grades from myNTUST; without a code, the saved ones
@@ -480,9 +482,11 @@ func (c *command) showGrades(code string, g *Grades) {
 }
 
 func (c *command) plan(args []string) error {
-	at := 0
+	at, growth, apply := 0, 0, false
 	words, err := c.parse(args, func(f *flag.FlagSet) {
 		f.IntVar(&at, "at", 0, "")
+		f.IntVar(&growth, "growth", usualGrowth, "")
+		f.BoolVar(&apply, "apply", false, "")
 		c.sheetFlags(f)
 	})
 	if err == nil {
@@ -499,20 +503,26 @@ func (c *command) plan(args []string) error {
 		}
 	}
 	switch {
-	case !slices.Contains([]string{"", "add", "remove", "rank", "unrank", "set"}, action):
+	case !slices.Contains([]string{"", "add", "remove", "rank", "unrank", "set", "odds"}, action):
 		return usageError(fmt.Sprintf("unknown command \"plan %s\"", action))
 	case c.csv && action != "":
 		return usageError("-csv goes with plan alone")
+	case (apply || growth != usualGrowth) && action != "odds":
+		return usageError("-growth or -apply goes with plan odds")
+	case action == "odds" && len(codes) > 0:
+		return usageError("plan odds takes no course codes")
 	case at != 0 && action != "rank":
 		return usageError("-at goes with plan rank")
 	case action == "rank" && len(codes) != 1:
 		return usageError("plan rank needs one course code")
 	case action == "set" && len(codes) > 0:
 		return usageError("plan set reads the timetable from its input")
-	case action != "" && action != "set" && len(codes) == 0:
+	case action != "" && action != "set" && action != "odds" && len(codes) == 0:
 		return usageError("plan " + action + " needs a course code")
 	}
 	switch action {
+	case "odds":
+		return c.odds(growth, apply)
 	case "add":
 		return c.add(codes)
 	case "remove":
@@ -556,6 +566,129 @@ func (c *command) plan(args []string) error {
 		return err
 	}
 	return c.showPlan(answer)
+}
+
+// odds shows the chances of the ranked choices and a better order, and with apply it saves that order.
+func (c *command) odds(growth int, apply bool) error {
+	path := "plan/odds?growth=" + strconv.Itoa(growth)
+	if !apply {
+		answer, err := c.call("GET", path, nil)
+		if err != nil {
+			return err
+		}
+		return c.showOdds(answer)
+	}
+	var v oddsView
+	answer, err := c.call("GET", path, nil)
+	if err == nil {
+		err = json.Unmarshal(answer, &v)
+	}
+	if err != nil {
+		return err
+	}
+	if v.Suggestion == nil {
+		c.note("There is nothing to change: no better order was found")
+		return nil
+	}
+	return c.change(func(p *Plan, _ *table) error {
+		for _, code := range p.Wishes {
+			if !slices.Contains(v.Suggestion.Wishes, code) {
+				return errors.New("the ranked choices have just changed; ask again")
+			}
+		}
+		for _, code := range v.Suggestion.Wishes {
+			if !slices.Contains(p.Courses, code) {
+				p.Courses = append(p.Courses, code)
+			}
+		}
+		p.Wishes = v.Suggestion.Wishes
+		return nil
+	})
+}
+
+// likely says a chance only as exactly as it can be known.
+func likely(p float64) string {
+	switch {
+	case p >= 0.975:
+		return "over 95%"
+	case p < 0.025:
+		return "under 5%"
+	}
+	return fmt.Sprintf("about %d%%", int(p*20+0.5)*5)
+}
+
+func (c *command) showOdds(answer []byte) error {
+	var v oddsView
+	if done, err := c.read(answer, &v); done || err != nil {
+		return err
+	}
+	if len(v.Subjects) == 0 {
+		c.say("There are no ranked choices, so there is nothing to draw")
+		return nil
+	}
+	names := map[string]*Course{}
+	for _, s := range slices.Concat(v.Subjects, v.suggested()) {
+		for _, w := range s.Wishes {
+			if names[w.Code] != nil {
+				continue
+			}
+			answer, err := c.call("GET", coursePath("courses/", w.Code), nil)
+			if err != nil {
+				return err
+			}
+			var o courseView
+			if err := json.Unmarshal(answer, &o); err != nil {
+				return err
+			}
+			names[w.Code] = o.Course
+		}
+	}
+	c.say("Estimated chances if %d%% more register. Numbers as of %s.", v.Growth, shortTime(v.AsOf))
+	c.showSubjects(v.Subjects, names, nil)
+	if v.Suggestion == nil {
+		c.say("No better order was found.")
+	} else {
+		c.say("")
+		c.say("Suggested order; \"plan odds -apply\" saves it:")
+		c.showSubjects(v.Suggestion.Subjects, names, v.Suggestion.Added)
+	}
+	c.say("How other students rank a course is not known, so take these as a rough guide.")
+	return nil
+}
+
+func (v *oddsView) suggested() []subjectOdds {
+	if v.Suggestion == nil {
+		return nil
+	}
+	return v.Suggestion.Subjects
+}
+
+func (c *command) showSubjects(all []subjectOdds, names map[string]*Course, added []*Course) {
+	rows := [][]string{}
+	for _, s := range all {
+		weak := ""
+		if s.Weak {
+			weak = "weak"
+		}
+		rows = append(rows, []string{s.Subject, likely(s.Chance), weak})
+		for _, w := range s.Wishes {
+			o, note := names[w.Code], ""
+			limit := "no limit"
+			if o.Cap0 != nil {
+				limit = "limit " + number(*o.Cap0)
+			}
+			switch {
+			case w.Why == "clash":
+				note = "cannot be won: clashes with " + w.With
+			case w.Why == "limit":
+				note = fmt.Sprintf("not drawn: only %d choices count", maxWishes)
+			case slices.ContainsFunc(added, func(o *Course) bool { return o.Code == w.Code }):
+				note = "new"
+			}
+			rows = append(rows, []string{fmt.Sprintf("  志願 %d", w.Rank), likely(w.Chance), w.Code, when(o.Slots), o.Name, o.Teacher, number(o.Enrolled) + " registered, " + limit, note})
+		}
+	}
+	c.table(rows)
 }
 
 func without(codes []string, code string) []string {

@@ -8,6 +8,7 @@ import {savePlan} from '../server';
 import {setView} from '../storage';
 import {Bubble} from './Comment';
 import {Grid} from './Grid';
+import {Odds} from './Odds';
 import {Wishes} from './Wishes';
 
 /** One course in the lists below the timetable. */
@@ -60,6 +61,7 @@ export function Board() {
     <Show when={some() && planned().length < 3}><Hint /></Show>
     <div id="plan">
       <section id="wishes" hidden={!plan().wish.length}><h3>登記志願</h3><p>上面的優先，拖曳 ☰ 調整順序。時間重疊或同一門課的志願互為備選，不算衝堂。</p><Wishes /></section>
+      <Odds />
       <section id="required" hidden={!must().length}><details><summary><h3>必修課</h3><span id="mustn" class="num">{`${must().length} 門`}</span></summary><p>已在學校的選課清單裡，不用排志願。</p>
         <ul id="must"><For each={must()}>{code => <Line code={code} />}</For></ul></details></section>
       <section id="others" hidden={!others().length}><h3 hidden={!must().length}>其他課</h3>

@@ -141,6 +141,7 @@ func (s *store) handler() http.Handler {
 	mux.HandleFunc("GET /api/plan", s.getPlan)
 	mux.HandleFunc("GET /api/plan.csv", s.getPlanSheet)
 	mux.HandleFunc("PUT /api/plan", s.putPlan)
+	mux.HandleFunc("GET /api/plan/odds", s.getOdds)
 	mux.HandleFunc("GET /api/comments", s.getComments)
 	mux.HandleFunc("PUT /api/comments/{code}", s.putComment)
 	mux.HandleFunc("GET /api/stars", s.getStars)

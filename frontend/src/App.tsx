@@ -8,6 +8,7 @@ import {catalog, found} from './catalog';
 import {comments} from './comments';
 import {framed, importFile, openImport, setFramed, syllabus} from './dialogs';
 import {HEAD} from './import';
+import {askOdds, oddsKey} from './odds';
 import {plan, planned} from './plan';
 import {activeClass, classKey, setFree} from './search';
 import {className, findClass, send, sendOwn} from './server';
@@ -41,6 +42,11 @@ function Planner() {
   createEffect(() => JSON.stringify(state()), store);
   createEffect(() => ({now: plan(), semester: catalog().semester}), ({now, semester}) => { send(now, semester); });
   createEffect(() => [comments.all(), stars.all()], () => { const soon = setTimeout(sendOwn, 400); return () => clearTimeout(soon); });
+  // Not for every step of a quick change.
+  createEffect(oddsKey, key => {
+    const stop = new AbortController(), soon = setTimeout(askOdds, 120, key, stop.signal);
+    return () => { clearTimeout(soon); stop.abort(); };
+  });
   createEffect(() => planned().length, n => { if (!n) setFree(false); });
   createEffect(() => ({key: activeClass() ? '' : classKey(), name: className(), data: catalog()}), ({key, name}) => {
     const stop = new AbortController();

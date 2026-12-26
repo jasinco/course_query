@@ -43,6 +43,7 @@ Use `./course-query` for a downloaded release and `go run .` in the project fold
 | `GET /api/courses/{code}` | One course |
 | `GET /api/plan` | The timetable, its credits, clashes and backups |
 | `PUT /api/plan` | Replace the timetable |
+| `GET /api/plan/odds` | The chance of each ranked choice, and a better order |
 | `GET /api/plan.csv`, `GET /api/courses.csv` | The timetable, or the courses of a search, for a spreadsheet |
 | `GET /api/comments` | What the user has written about courses |
 | `PUT /api/comments/{code}` | Replace the comment on one course |
@@ -200,6 +201,37 @@ The answer is the new timetable, in the form above. **Check `summary.clashes` an
 | 415 | The `Content-Type` is not `application/json` |
 
 An open page shows the change within about 3 seconds.
+
+## Chances and a better order: `GET /api/plan/odds`
+
+Estimates how likely each ranked choice is in the lottery of the first round (初選), and looks for a better order. Nothing is saved: to take the suggestion, add `suggestion.added` to `courses` and send `suggestion.wishes` as `wishes` with `PUT /api/plan`, **after the user has agreed**.
+
+| Parameter | Meaning |
+|---|---|
+| `growth` | How many percent more students may still register: `0`, `30` (if left out) or `100` |
+| `courses`, `wishes` | Codes with commas between them, to ask about another timetable than the saved one |
+
+```json
+{
+  "semester": "1152", "asof": "2026-12-24T15:23:01+08:00", "growth": 30,
+  "subjects": [
+    {"subject": "國文", "chance": 0.93, "weak": false, "wishes": [
+      {"code": "CC1257301", "rank": 1, "chance": 0.9},
+      {"code": "CC1257304", "rank": 3, "chance": 0.03}
+    ]}
+  ],
+  "suggestion": {"wishes": ["CC1257301", "..."], "added": [], "subjects": []}
+}
+```
+
+- `subjects` groups the choices: 體育, 國文, 英文, each dimension of 通識, and otherwise the sections of one course. Its `chance` is that of getting at least one of them, and it is `weak` below 0.85.
+- The `chance` of a choice is that of ending up with it. A backup has a low one if the choice before it is likely.
+- `why` is there if a choice is not drawn, because of a `clash` with the settled course in `with` or the `limit` of 20 choices, or if it is `open`, without a limit in the first round.
+- `suggestion` is `null` if there is nothing better. `added` holds courses of the same subject for the weak ones. Whether the user's class may take them is only in their `note`.
+
+**These are rough estimates, so say so, and round them to 5%.** The rules are those that the school explained in 2019: all first choices are drawn, then all second ones, and so on; whoever won with one rank comes after the others at the next; a choice is not drawn if it clashes with a course already won, is a second PE class or a fourth 通識, or goes over 25 credits. How the other students rank a course is not known, so the odds are an average over several guesses.
+
+The order keeps the user's own within each subject. A subject moves ahead of another one only if it gains more than twice what the other loses.
 
 ## For a spreadsheet: `GET /api/plan.csv` and `GET /api/courses.csv`
 

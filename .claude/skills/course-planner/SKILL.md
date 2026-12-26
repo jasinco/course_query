@@ -31,6 +31,7 @@ If Go reports `no matching files found` for `frontend/dist/index.html`, the page
 | `go run . star CS1006302` | Star a course; also `unstar` |
 | `go run . plan` | Timetable, credits, clashes and backups |
 | `go run . plan add CS1006302` | Add; also `remove`, `rank CODE -at 1`, `unrank` |
+| `go run . plan odds` | Estimated chance of each 志願 by subject, and a better order; `-growth 0\|30\|100` is how many percent more may register, `-apply` saves the order |
 | `go run . plan -csv -o plan.csv` | Timetable for a spreadsheet; also `search ... -csv -o FILE` with every match |
 | `go run . class CS 1` | What the school lists for a department and year |
 | `go run . grades CS1006302` | Past grades from myNTUST |
@@ -44,7 +45,7 @@ Ranked choices (志願) that meet at the same time are backups for each other, n
 
 ## Rules
 
-1. **Ask before changing the timetable**, unless the user asked for that change. This covers `plan add`, `remove`, `rank`, `unrank` and `set`, and also `star` and `unstar`.
+1. **Ask before changing the timetable**, unless the user asked for that change. This covers `plan add`, `remove`, `rank`, `unrank`, `set` and `odds -apply`, and also `star` and `unstar`.
 2. **Do not contact the school's site or myNTUST yourself.** Too many requests can get the user blocked. `class`, `grades` and `refresh` do it within limits: use them only for what the user is considering, and if one says to try again later, wait or tell the user.
 3. **Run `refresh` only when the user wants newer numbers.**
 4. **Say how old the numbers are.** Seats are as of the time shown, not live.

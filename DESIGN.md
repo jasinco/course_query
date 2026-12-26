@@ -204,6 +204,11 @@ Fields and rows are square. Small things are slightly rounded, like a tile edge:
 - Pointing at a result lays it on the week in white, or ember if it clashes, and the other courses step back.
 - An added course lands in white and then takes its glaze.
 
+### Odds
+- Under the ranking. Each subject has its chance in bold at the right and one bar, in the glazes of its wishes. What is left of the bar is the risk. Ember is only for a subject that is likely to be missed.
+- Chances are rounded to 5% and end in "95% 以上" and "不到 5%", because nobody can know them better.
+- The better order lies on a slip of field, with what it gains first. A course that would be new has an outlined number instead of a glaze. Nothing changes until the button is pressed.
+
 ### Header of the week
 - The seal 課表, the total, what it counts, and the actions. Below it is a thin bar for each course that counts, as wide as its credits.
 
