@@ -96,11 +96,38 @@ func (w *window) claim() bool {
 	return mygo.App.RequestSingleInstanceLock()
 }
 
+func introduce() {
+	mygo.App.SetVersion(version)
+	mygo.App.SetLanguages("zh-Hant")
+}
+
+// tell shows what went wrong before there was a window, and returns once the user has read it. A program that was started
+// from the desktop has no terminal to say it in. It has to run on the main goroutine, and nothing can be shown after it.
+func tell(err error) {
+	leaveConsole()
+	introduce()
+	mygo.App.WhenReady(func() {
+		go func() {
+			explain(nil, err)
+			mygo.App.Quit()
+		}()
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Print(err)
+	}
+}
+
+// explain shows an error over the window, if there is one.
+func explain(win *mygo.Window, err error) {
+	message, detail := remedy(err)
+	mygo.Dialog.Message(mygo.MessageOptions{Parent: win, Type: mygo.MessageError, Title: "臺科大課程查詢",
+		Message: message, Detail: detail, Buttons: []string{"關閉"}})
+}
+
 // show opens the window and returns once the user has closed it, or once start has failed. It has to run on the main
 // goroutine.
 func (w *window) show() error {
-	mygo.App.SetVersion(version)
-	mygo.App.SetLanguages("zh-Hant")
+	introduce()
 	mygo.App.SetMenu(w.menu())
 	failed := make(chan error, 1)
 	mygo.App.WhenReady(func() {
@@ -162,21 +189,32 @@ func (w *window) fill(win *mygo.Window) error {
 			win.Page().LoadHTML(waiting, "")
 		}
 		if err := w.start(); err != nil {
-			mygo.Dialog.Message(mygo.MessageOptions{Parent: win, Type: mygo.MessageError, Buttons: []string{"關閉"},
-				Message: "無法下載課程資料", Detail: remedy(err)})
+			explain(win, err)
 			return err
 		}
 	}
 	return win.Page().LoadURL(w.url())
 }
 
-// remedy says what to do about a first download that failed.
-func remedy(err error) string {
+// remedy says in the user's words what went wrong and what to do about it.
+func remedy(err error) (message, detail string) {
 	var early *tooSoon
-	if errors.As(err, &early) {
-		return fmt.Sprintf("為了不給學校網站太多負擔，%s 之後才能再試。請到時候重新開啟。", early.until.Local().Format("15:04"))
+	var taken *portTaken
+	var other *otherSemester
+	var no *noCourses
+	switch {
+	case errors.As(err, &early):
+		return "無法下載課程資料", fmt.Sprintf("為了不給學校網站太多負擔，%s 之後才能再試。請到時候重新開啟。", early.until.Local().Format("15:04"))
+	case errors.As(err, &no):
+		return "無法下載課程資料", fmt.Sprintf("請確認網路連線，過 10 分鐘再重新開啟。\n\n%v", no.err)
+	case errors.As(err, &taken):
+		return fmt.Sprintf("連接埠 %d 已被其他程式使用", taken.port),
+			fmt.Sprintf("請關閉那個程式再重新開啟，或在終端機用 -port 換一個，例如 course-query -port 9000。\n\n%v", taken.err)
+	case errors.As(err, &other):
+		return fmt.Sprintf("%s 學期的課程查詢已經在執行", other.semester),
+			fmt.Sprintf("請先關閉它，或用 -port 換一個連接埠，就能同時開啟兩個學期，例如 course-query -semester %s -port 9000。", other.wanted)
 	}
-	return fmt.Sprintf("請確認網路連線，過 10 分鐘再重新開啟。\n\n%v", err)
+	return "無法開啟課程查詢", err.Error()
 }
 
 func (w *window) menu() *mygo.Menu {

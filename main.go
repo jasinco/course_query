@@ -64,27 +64,36 @@ func main() {
 		log.Printf("%q does not go with -gpu; use on, off or auto", *gpu)
 		os.Exit(2)
 	}
+	where := nowhere
+	if *open && !*download {
+		where = placeFor(*browser, *gpu)
+	}
 	s, err := newStore(*semester)
 	if err == nil && *download {
 		err = s.export("courses.js")
 	} else if err == nil {
-		where := nowhere
-		if *open && *browser {
-			where = inBrowser
-		} else if *open {
-			where = inWindow
-			if why := noWindow(); why != "" {
-				log.Printf("%s, so the page opens in the browser", why)
-				where = inBrowser
-			} else if runtime.GOOS == "linux" && (*gpu == "on" || *gpu == "auto" && cardWorks("/", os.Getenv)) {
-				useCard()
-			}
-		}
 		err = serve(s, *port, where)
+	} else if where == inWindow {
+		tell(err)
 	}
 	if err != nil {
 		log.Fatal(err)
 	}
+}
+
+// placeFor picks where the page opens: in a window if this computer can show one.
+func placeFor(browser bool, gpu string) place {
+	if browser {
+		return inBrowser
+	}
+	if why := noWindow(); why != "" {
+		log.Printf("%s, so the page opens in the browser", why)
+		return inBrowser
+	}
+	if runtime.GOOS == "linux" && (gpu == "on" || gpu == "auto" && cardWorks("/", os.Getenv)) {
+		useCard()
+	}
+	return inWindow
 }
 
 // store holds one semester's catalog, in memory and in the user's cache folder, and the timetables made from it.
@@ -190,17 +199,59 @@ const (
 
 const usualPort = 8765
 
+// portTaken says that another program has the port.
+type portTaken struct {
+	port int
+	err  error
+}
+
+func (e *portTaken) Error() string {
+	return fmt.Sprintf("%v\nIs it already running? Otherwise pick another port with -port", e.err)
+}
+
+// otherSemester says that the planner on the port has other courses than the user asked for.
+type otherSemester struct {
+	semester, wanted string
+	port             int
+}
+
+func (e *otherSemester) Error() string {
+	return fmt.Sprintf("a planner for semester %s is already running on port %d; pick another port with -port", e.semester, e.port)
+}
+
+// noCourses says that the first download failed, without which there is nothing to show.
+type noCourses struct{ err error }
+
+func (e *noCourses) Error() string { return e.err.Error() }
+func (e *noCourses) Unwrap() error { return e.err }
+
 func serve(s *store, port int, where place) error {
 	w := &window{port: port}
-	if where != nowhere {
-		if semester := running(port); semester != "" {
-			if s.semester != "" && s.semester != semester {
-				return fmt.Errorf("a planner for semester %s is already running on port %d; pick another port with -port", semester, port)
+	// Taking the port comes first. Asking who has it comes after, because Windows needs two seconds to say that nobody does.
+	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		semester := ""
+		if where != nowhere {
+			semester = running(port)
+		}
+		if semester == "" {
+			err = &portTaken{port, err}
+		} else if s.semester != "" && s.semester != semester {
+			err = &otherSemester{semester, s.semester, port}
+		} else {
+			w.borrowed, err = true, nil
+		}
+		if err != nil {
+			if where == inWindow {
+				tell(err)
 			}
-			w.borrowed = true
+			return err
 		}
 	}
 	if where == inWindow && !w.claim() {
+		if listener != nil {
+			listener.Close()
+		}
 		log.Print("The window is already open")
 		return nil
 	}
@@ -214,10 +265,6 @@ func serve(s *store, port int, where place) error {
 		return w.show()
 	}
 
-	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-	if err != nil {
-		return fmt.Errorf("%w\nIs it already running? Otherwise pick another port with -port", err)
-	}
 	// Every open page keeps a connection, which has to end for the server to stop.
 	life, end := context.WithCancel(context.Background())
 	defer end()
@@ -226,7 +273,7 @@ func serve(s *store, port int, where place) error {
 		if s.current.Load() == nil {
 			log.Print("Downloading the courses for the first time. This takes about 20 seconds...")
 			if _, err := s.refresh(); err != nil {
-				return err
+				return &noCourses{err}
 			}
 		}
 		return nil

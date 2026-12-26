@@ -5,7 +5,8 @@ import (
 	"unsafe"
 )
 
-// leaveConsole closes the console that Windows opens for a program started from the desktop. A console that was there
+// leaveConsole closes the console that Windows opens for a program started from the desktop. From Windows 11 24H2 on it
+// opens none, because the manifest asks for that (tools/winres), and there is nothing to close. A console that was there
 // before, such as a terminal, also belongs to another program and stays.
 func leaveConsole() {
 	kernel := syscall.NewLazyDLL("kernel32.dll")

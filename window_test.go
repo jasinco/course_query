@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/xml"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -57,8 +58,8 @@ func TestWindowExplainsAFailedDownload(t *testing.T) {
 		err  error
 		want string
 	}{
-		"too soon": {&tooSoon{until}, "14:05"},
-		"offline":  {errors.New("no such host"), "no such host"},
+		"too soon": {&noCourses{&tooSoon{until}}, "14:05"},
+		"offline":  {&noCourses{errors.New("no such host")}, "過 10 分鐘"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			apptest.Reset()
@@ -95,6 +96,36 @@ func TestRunningPlannerIsRecognised(t *testing.T) {
 	}
 	if err := serve(testStore(t), planner, nowhere); err == nil || !strings.Contains(err.Error(), "-port") {
 		t.Errorf("a port in use: got %v", err)
+	}
+}
+
+// Whoever starts the program from the desktop has no terminal, so the dialog has to say all of it.
+func TestFailuresAreExplained(t *testing.T) {
+	for name, c := range map[string]struct {
+		err             error
+		message, detail string
+	}{
+		"a port in use":    {&portTaken{8765, errors.New("address in use")}, "8765", "-port 9000"},
+		"another semester": {&otherSemester{"1152", "1151", 8765}, "1152", "-semester 1151"},
+		"anything else":    {errors.New("disk full"), "無法開啟", "disk full"},
+	} {
+		if message, detail := remedy(c.err); !strings.Contains(message, c.message) || !strings.Contains(detail, c.detail) {
+			t.Errorf("%s: got %q, %q", name, message, detail)
+		}
+	}
+}
+
+// Windows opens a console beside a program for the console, unless the manifest asks it not to.
+func TestManifestKeepsTheConsoleAway(t *testing.T) {
+	b, err := os.ReadFile("tools/winres/app.manifest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		Policy string `xml:"application>windowsSettings>consoleAllocationPolicy"`
+	}
+	if err := xml.Unmarshal(b, &m); err != nil || m.Policy != "detached" {
+		t.Errorf("policy %q, %v", m.Policy, err)
 	}
 }
 
