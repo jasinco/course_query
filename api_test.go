@@ -196,7 +196,7 @@ func TestScriptHoldsNoTimetable(t *testing.T) {
 }
 
 func TestManualNamesEveryParameter(t *testing.T) {
-	for _, name := range []string{"q", "level", "dept", "dim", "req", "credit", "tag", "slots", "within", "seats", "open", "fit", "sort", "limit", "offset"} {
+	for _, name := range []string{"q", "level", "dept", "dim", "req", "credit", "tag", "slots", "within", "seats", "open", "fit", "starred", "sort", "limit", "offset"} {
 		if !strings.Contains(string(manual), "`"+name+"`") {
 			t.Errorf("API.md does not mention %s", name)
 		}

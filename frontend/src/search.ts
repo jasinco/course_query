@@ -1,7 +1,9 @@
 import {createMemo, createSignal, createStore} from 'solid-js';
-import {CLASSES, LIVE, catalog, courseOf, fold, type Course} from './catalog';
+import {CLASSES, LIVE, catalog, courseOf, fold, nameOf, type Course} from './catalog';
 import {byTime, type Slot} from './periods';
 import {inPlan, joins, planned} from './plan';
+import {setStar, starred} from './stars';
+import {toast} from './toast';
 
 export interface Filters {
   q: string; level: string; dept: string; year: string;
@@ -9,12 +11,12 @@ export interface Filters {
   own: boolean;
   /** The letters of the dimensions to list, such as BD, or '*' for all of them. */
   dim: string;
-  req: string; sort: string; seats: boolean; fit: boolean; open: boolean;
+  req: string; sort: string; seats: boolean; fit: boolean; open: boolean; star: boolean;
   /** Only courses with all their periods among slots. */
   within: boolean;
   tags: string[]; slots: Slot[];
 }
-export const noFilters = (): Filters => ({q: '', level: 'ug', dept: '', year: '', own: false, dim: '', req: '', sort: '', seats: false, fit: false, open: false, within: false, tags: [], slots: []});
+export const noFilters = (): Filters => ({q: '', level: 'ug', dept: '', year: '', own: false, dim: '', req: '', sort: '', seats: false, fit: false, open: false, star: false, within: false, tags: [], slots: []});
 
 export const [filters, setFilters] = createStore<Filters>(noFilters());
 
@@ -54,6 +56,17 @@ export const flipDim = (dim: string) => {
   const now = filters.dim === '*' ? '' : filters.dim;
   pickGroup('dim', !dim || dim === '*' ? dim : now.includes(dim) ? now.replace(dim, '') : [...now, dim].sort().join(''));
 };
+/** How many of the courses in the present data have a star. */
+export const starCount = createMemo(() => catalog().courses.filter(c => starred(c.code)).length);
+/** Starred courses of the other level would seem to be lost, so they bring both levels with them. */
+export const pickStars = (star: boolean) =>
+  narrow({star, ...(star && filters.level && catalog().courses.some(c => starred(c.code) && c.level !== filters.level) && {level: ''})});
+export function flipStar(code: string) {
+  const on = !starred(code);
+  setStar(code, on);
+  // With only starred courses listed, this one is gone from the list at once.
+  if (!on && filters.star) toast(`已取消收藏${nameOf(code)}`, () => setStar(code, true));
+}
 export const resetFilters = (keep: Partial<Filters> = {}) => narrow({...noFilters(), sort: filters.sort, ...keep});
 export const anyFilter = () => {
   const none = noFilters();
@@ -141,7 +154,7 @@ const ORDER: Record<string, (a: Course, b: Course) => number> = {
 };
 /** The server's GET /api/courses gives the same courses in the same order, but takes only one dimension. */
 function search(level: string): Course[] {
-  const {dept, dim, req, own, seats, open, within} = filters, tags = [...filters.tags], slots = new Set(filters.slots);
+  const {dept, dim, req, own, seats, open, star, within} = filters, tags = [...filters.tags], slots = new Set(filters.slots);
   const listed = activeClass()?.codes, {words} = wanted(), by = ORDER[filters.sort];
   const fit = filters.fit && !free(), mine = new Set(fit ? planned().flatMap(c => c.slots) : []);
   const hits: [number, Course][] = [];
@@ -149,6 +162,7 @@ function search(level: string): Course[] {
   for (const c of catalog().courses) {
     if (listed ? !listed.has(c.code) || own && c.dept !== dept : level && c.level !== level || dept && c.dept !== dept) continue;
     if (dim && !inDim(c, dim)) continue;
+    if (star && !starred(c.code)) continue;
     if (req && c.req !== req || seats && c.left <= 0 || open && c.closed) continue;
     if (tags.some(t => !c.tags.includes(t))) continue;
     if (fit && !inPlan(c.code) && c.slots.some(s => mine.has(s)) && !joins(c)) continue;

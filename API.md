@@ -46,6 +46,8 @@ Use `./course-query` for a downloaded release and `go run .` in the project fold
 | `GET /api/plan.csv`, `GET /api/courses.csv` | The timetable, or the courses of a search, for a spreadsheet |
 | `GET /api/comments` | What the user has written about courses |
 | `PUT /api/comments/{code}` | Replace the comment on one course |
+| `GET /api/stars` | The courses that the user has starred |
+| `PUT /api/stars/{code}` | Star one course, or remove its star |
 | `POST /api/classes/{dept}/{year}` | The courses that the school lists for one class |
 | `GET /api/grades` | Past grades that are already saved |
 | `POST /api/grades/{code}` | Past grades of one course, from myNTUST |
@@ -101,6 +103,7 @@ Text fields and lists that are empty are left out, except `clashes`. A missing n
 | `planned`, `wish` | Whether it is in the timetable, and its rank there if it is a ranked choice |
 | `clashes` | Codes of planned courses at the same time, not counting two ranked choices |
 | `canBackUp` | `true` if it could join the ranking as an alternative to a ranked choice |
+| `starred` | Whether the user starred it (收藏) to find it again. It says nothing about the timetable |
 | `comment` | What the user wrote about it for themselves (留言). Not to be confused with `note`, which is from the school |
 
 ## Search: `GET /api/courses`
@@ -121,6 +124,7 @@ All parameters are optional and combine with AND. An unknown parameter or value 
 | `seats` | `true`: only courses with places left |
 | `open` | `true`: leave out courses that students cannot register for themselves |
 | `fit` | `true`: only courses that do not clash with the timetable, or could be a backup |
+| `starred` | `true`: only courses that the user has starred |
 | `sort` | `left` most places, `hot` most registered, `time`, or `credit`. The default is the best match |
 | `limit`, `offset` | Page size, 0 to 200 (default 20), and where to start |
 
@@ -212,6 +216,16 @@ curl -s 'http://127.0.0.1:8765/api/courses.csv?dept=CS&seats=true' -o courses.cs
 - The files are UTF-8 with a byte order mark, which Excel needs. Text that starts with `=`, `+`, `-` or `@` gets a `'` in front, so that a spreadsheet does not run it as a formula.
 - For data to compute with, use the JSON answers: this form is for people.
 
+## Stars: `GET /api/stars`
+
+The user can star (收藏) any course to find it again, planned or not. The list is in the order in which they did so:
+
+```json
+{"semester": "1152", "rev": 2, "stars": ["CS1006302", "TCG156301"]}
+```
+
+`PUT /api/stars/CS1006302` with `{"starred": true}` adds one, and `false` removes it. The answer has the form above. To get the courses themselves, search with `starred=true`. Like comments, stars are the user's own: change them only if asked.
+
 ## Comments: `GET /api/comments`
 
 The user can write a private comment (留言) on any course, planned or not:
@@ -286,18 +300,19 @@ Downloads are at least 10 minutes apart. After failures the wait grows to at mos
 ```json
 {
   "semester": "1152", "asof": "2026-12-24T15:23:01+08:00", "courses": 2014,
-  "planRev": 7, "commentsRev": 3, "refreshing": false, "nextRefresh": null,
+  "planRev": 7, "commentsRev": 3, "starsRev": 2, "refreshing": false, "nextRefresh": null,
   "files": {
     "courses": "/home/you/.cache/course-query/latest.json",
     "plan": "/home/you/.config/course-query/plan-1152.json",
-    "comments": "/home/you/.config/course-query/comments-1152.json"
+    "comments": "/home/you/.config/course-query/comments-1152.json",
+    "stars": "/home/you/.config/course-query/stars-1152.json"
   }
 }
 ```
 
 `semester` is the school year and the semester: `1152` is year 115, semester 2, and `H` is summer. `nextRefresh` is `null` if a refresh is allowed now.
 
-`files` are the JSON files behind the API. They can be read while the program is not running: the first has the form of `GET /api/catalog`, the second holds `semester`, `rev`, `courses`, `wishes` and `required`, and the third is the answer of `GET /api/comments`. Change them through the API and not in the files, or an open page may miss it.
+`files` are the JSON files behind the API. They can be read while the program is not running: the first has the form of `GET /api/catalog`, the second holds `semester`, `rev`, `courses`, `wishes` and `required`, and the others are the answers of `GET /api/comments` and `GET /api/stars`. Change them through the API and not in the files, or an open page may miss it.
 
 ## Access
 

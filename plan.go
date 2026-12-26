@@ -1,11 +1,8 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -57,7 +54,7 @@ func (p *Plan) check() error {
 	return nil
 }
 
-// planFiles keeps each semester's plan in its own JSON file, and the user's comments in another.
+// planFiles keeps each semester's plan in its own JSON file, and the user's comments and stars in two others.
 type planFiles struct {
 	dir string
 	mu  sync.Mutex
@@ -74,19 +71,11 @@ func (f *planFiles) load(semester string) (*Plan, error) {
 }
 
 func (f *planFiles) read(semester string) (*Plan, error) {
-	p := &Plan{Semester: semester, Courses: []string{}, Wishes: []string{}, Required: []string{}}
-	b, err := os.ReadFile(f.path(semester))
-	if errors.Is(err, fs.ErrNotExist) {
-		return p, nil
+	p := &Plan{Courses: []string{}, Wishes: []string{}, Required: []string{}}
+	if err := readOwn(f.path(semester), p); err != nil {
+		return nil, err
 	}
-	if err == nil {
-		err = json.Unmarshal(b, p)
-	}
-	if err == nil {
-		err = p.check()
-	}
-	if err != nil {
-		// Never treat a damaged file as an empty plan, or the next change would replace it.
+	if err := p.check(); err != nil {
 		return nil, fmt.Errorf("cannot read %s: %w", f.path(semester), err)
 	}
 	p.Semester = semester
@@ -126,14 +115,10 @@ func (f *planFiles) save(next *Plan) (*Plan, error) {
 		Wishes:   append([]string{}, next.Wishes...),
 		Required: append([]string{}, required...),
 	}
-	b, err := json.MarshalIndent(saved, "", "  ")
-	if err != nil {
+	if err := writeOwn(f.path(next.Semester), saved); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(f.dir, 0o755); err != nil {
-		return nil, err
-	}
-	return saved, replaceFile(f.path(next.Semester), append(b, '\n'))
+	return saved, nil
 }
 
 // table is a plan looked up in a catalog. Its rules are the same as the page's.
@@ -142,7 +127,7 @@ type table struct {
 	rank    map[string]int
 	unknown []string
 
-	comments map[string]string // by course code
+	personal personal // empty unless it is set
 }
 
 func (c *Catalog) lay(p *Plan) *table {

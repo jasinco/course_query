@@ -4,11 +4,11 @@ import {FRAMES, setFramed, syllabus} from '../dialogs';
 import {clashes, joins, plan} from '../plan';
 
 /** The syllabus on the school's page, in a frame where that is allowed. */
-export function Syllabus(props: {course: Course; text: string; class?: string}) {
+export function Syllabus(props: {course: Course}) {
   return <Show when={FRAMES} fallback={
-    <a class={['link', props.class]} href={syllabus(props.course)} target="_blank" rel="noopener" title="課號已填好，按「查詢」，再按「⋯」" aria-label={`在學校網站看${props.course.name}的課程大綱`}>{props.text}</a>
+    <a class="link" href={syllabus(props.course)} target="_blank" rel="noopener" title="課號已填好，按「查詢」，再按「⋯」" aria-label={`在學校網站看${props.course.name}的課程大綱`}>課程大綱</a>
   }>
-    <button type="button" class={['link', props.class]} data-act="site" data-code={props.course.code} aria-label={`${props.course.name}的課程大綱`} onClick={() => setFramed(props.course)}>{props.text}</button>
+    <button type="button" class="link" data-act="site" data-code={props.course.code} aria-label={`${props.course.name}的課程大綱`} onClick={() => setFramed(props.course)}>課程大綱</button>
   </Show>;
 }
 

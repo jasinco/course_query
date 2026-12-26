@@ -35,6 +35,7 @@ Commands:
   status                       semester, age of the numbers, version of the timetable
   search [WORDS] [filters]     find courses by name, code, teacher or notes; '/^AB|CD/' is a regular expression
   show CODE...                 everything about a course
+  star CODE...                 star courses to find them again with search -starred; unstar removes it
   plan                         the timetable, its credits, clashes and backups
   plan add CODE...             add courses
   plan remove CODE...          remove courses
@@ -51,6 +52,7 @@ Filters for search:
   -dept CS   -level ug|gr   -dim A..F|any   -req 必|選   -credit 3   -tag PBL
   -slots W3,W4   -within    only courses in these periods, or in no others
   -seats   -open   -fit     with places left; open to students; no clash with the timetable
+  -starred                  only courses with a star
   -sort left|hot|time|credit   -limit 20   -offset 0
 
 Every command takes -json, which prints the API's answer as API.md describes it, and -port.
@@ -118,7 +120,7 @@ func (c *command) run(name string, args []string) error {
 	}
 	most := 0
 	switch name {
-	case "show", "grades":
+	case "show", "grades", "star", "unstar":
 		most = len(words)
 	case "class":
 		most = 2
@@ -140,6 +142,8 @@ func (c *command) run(name string, args []string) error {
 		return err
 	case "show":
 		return c.show(words)
+	case "star", "unstar":
+		return c.star(name, words)
 	case "class":
 		return c.class(words)
 	case "grades":
@@ -280,7 +284,7 @@ func (c *command) search(args []string) error {
 		for _, name := range []string{"level", "dept", "dim", "req", "credit", "tag", "slots", "sort", "limit", "offset"} {
 			f.Func(name, "", func(v string) error { values.Add(name, v); return nil })
 		}
-		for _, name := range []string{"within", "seats", "open", "fit"} {
+		for _, name := range []string{"within", "seats", "open", "fit", "starred"} {
 			f.BoolFunc(name, "", func(v string) error { values.Add(name, v); return nil })
 		}
 		c.sheetFlags(f)
@@ -350,6 +354,42 @@ func (c *command) show(codes []string) error {
 				c.say("  %-10s%s", line[0], line[1])
 			}
 		}
+	}
+	return nil
+}
+
+func (c *command) star(name string, codes []string) error {
+	if len(codes) == 0 {
+		return usageError(name + " needs a course code")
+	}
+	names := make([]string, len(codes))
+	if name == "star" {
+		// The planner takes any code, so a misspelt one has to be found here, before anything is changed.
+		for i, code := range codes {
+			answer, err := c.call("GET", coursePath("courses/", code), nil)
+			var o Course
+			if err == nil {
+				err = json.Unmarshal(answer, &o)
+			}
+			if err != nil {
+				return err
+			}
+			names[i] = "  " + o.Name
+		}
+	}
+	var answer []byte
+	for i, code := range codes {
+		var err error
+		if answer, err = c.call("PUT", coursePath("stars/", code), fmt.Appendf(nil, `{"starred":%t}`, name == "star")); err != nil {
+			return err
+		}
+		if !c.json {
+			c.say("%s %s%s", map[string]string{"star": "Starred", "unstar": "No star on"}[name], strings.ToUpper(code), names[i])
+		}
+	}
+	if c.json {
+		_, err := c.read(answer, nil)
+		return err
 	}
 	return nil
 }
@@ -688,6 +728,9 @@ func (o *courseView) marks() string {
 		marks = append(marks, fmt.Sprintf("志願 %d", o.Wish))
 	} else if o.Planned {
 		marks = append(marks, "in the timetable")
+	}
+	if o.Starred {
+		marks = append(marks, "starred")
 	}
 	if len(o.Clashes) > 0 {
 		marks = append(marks, "clashes with "+strings.Join(o.Clashes, ", "))

@@ -1,13 +1,14 @@
 import {render} from '@solidjs/web';
 import {App} from './App';
 import {found} from './catalog';
-import {restoreComments} from './comments';
+import {comments} from './comments';
 import {connect} from './server';
+import {stars} from './stars';
 import {restore, state, type Kept} from './storage';
 import './styles.css';
 
 function start(kept?: Kept) {
-  if (found) { restore(kept); restoreComments(); }
+  if (found) { restore(kept); comments.restore(); stars.restore(); }
   render(() => <App />, document.body);
   if (found) connect();
 }

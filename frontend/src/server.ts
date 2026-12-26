@@ -1,8 +1,10 @@
 import {createSignal, createStore, flush} from 'solid-js';
 import {LIVE, asOf, catalog, deptName, read, setCatalog, type Source} from './catalog';
-import {commentOn, takeComments, unsent} from './comments';
+import {comments} from './comments';
+import type {Own, Texts} from './own';
 import {change, plan, setPlan, type Plan} from './plan';
 import {checkFilters, filters, rewind, setClassList} from './search';
+import {stars} from './stars';
 import {toast} from './toast';
 
 /* What this file does needs the server in course-query. API.md describes it. */
@@ -125,37 +127,47 @@ function receive(p: Saved) {
     wish: p.wishes, must: p.required, ...(moved && {list: [], seen: false})}, moved ? `課表已換成 ${p.semester} 學期的` : '課表已在別處更新');
 }
 
-/* ---- the user's comments ---- */
-/* They have a version of their own. The last text for a course wins, so nothing is ever refused for being old. */
-interface Comments { semester: string; rev: number; comments: Record<string, string> }
-let heard = '', telling = false, warned = false;
-const version = (semester: string, rev: number) => `${semester} ${rev}`;
-function hear(c: Comments) {
-  heard = version(c.semester, c.rev);
-  takeComments(c.comments);
-}
-export async function sendComments() {
-  if (!LIVE || telling || !heard) return;
-  telling = true;
-  try {
-    while (unsent.size) {
-      const [code] = unsent, text = commentOn(code), {ok, data} = await call<Comments>(`comments/${code}`, 'PUT', {text});
-      if (!ok) throw new Error(data.error);
-      if (commentOn(code) === text) unsent.delete(code);
-      hear(data);
-      warned = false;
+/* ---- the user's comments and stars ---- */
+/* Each has a version of its own. The last change to a course wins, so nothing is ever refused for being old. */
+function share<T extends {semester: string; rev: number}>(mine: Own, path: string, body: (text: string) => object, read: (answer: T) => Texts, lost: string) {
+  let heard = '', busy = false, warned = false;
+  const version = (semester: string, rev: number) => `${semester} ${rev}`;
+  const hear = (answer: T) => { heard = version(answer.semester, answer.rev); mine.take(read(answer)); };
+  async function send() {
+    if (!LIVE || busy || !heard) return;
+    busy = true;
+    try {
+      while (mine.unsent.size) {
+        const [code] = mine.unsent, text = mine.of(code), {ok, data} = await call<T>(`${path}/${code}`, 'PUT', body(text));
+        if (!ok) throw new Error(data.error);
+        if (mine.of(code) === text) mine.unsent.delete(code);
+        hear(data);
+        warned = false;
+      }
+    } catch (e) { // watch() tries again
+      console.warn(e);
+      if (!warned && !(e instanceof TypeError)) toast(lost);
+      warned = true;
     }
-  } catch (e) { // watch() tries again
-    console.warn(e);
-    if (!warned && !(e instanceof TypeError)) toast('留言沒有存進電腦，只留在這個瀏覽器裡');
-    warned = true;
+    busy = false;
   }
-  telling = false;
+  /** Reads what has changed elsewhere, and sends what has changed here. */
+  async function meet(semester: string, rev: number) {
+    if (!busy && heard !== version(semester, rev)) {
+      const {ok, data} = await call<T>(path);
+      if (ok && !busy) hear(data);
+    }
+    send();
+  }
+  return {send, meet};
 }
+const said = share<{semester: string; rev: number; comments: Texts}>(comments, 'comments', text => ({text}), a => a.comments, '留言沒有存進電腦，只留在這個瀏覽器裡');
+const liked = share<{semester: string; rev: number; stars: string[]}>(stars, 'stars', on => ({starred: !!on}), a => Object.fromEntries(a.stars.map(code => [code, '1'])), '收藏沒有存進電腦，只留在這個瀏覽器裡');
+export const sendOwn = () => Promise.all([said.send(), liked.send()]);
 
 /** Saves the timetable as a file for a spreadsheet, once the server has what was typed last. */
 export async function savePlan() {
-  await sendComments();
+  await sendOwn();
   await send();
   const reply = await fetch('api/plan.csv').catch(() => null);
   if (!reply?.ok) return toast('匯出失敗，請確認 course-query 還在執行');
@@ -170,14 +182,10 @@ export async function savePlan() {
 async function watch() {
   if (pulling() || sending || document.visibilityState !== 'visible') return;
   try {
-    const {ok, data: now} = await call<{asof: string; semester: string; planRev: number; commentsRev: number}>('status');
+    const {ok, data: now} = await call<{asof: string; semester: string; planRev: number; commentsRev: number; starsRev: number}>('status');
     if (!ok || pulling() || sending) return;
     if (now.asof !== catalog().asof || now.semester !== catalog().semester) await renew();
-    if (!telling && heard !== version(now.semester, now.commentsRev)) {
-      const {ok, data} = await call<Comments>('comments');
-      if (ok && !telling) hear(data);
-    }
-    sendComments();
+    await Promise.all([said.meet(now.semester, now.commentsRev), liked.meet(now.semester, now.starsRev)]);
     if (now.planRev !== rev || plan().term !== catalog().semester) {
       const {ok, data: p} = await call<Saved>('plan');
       if (!ok || sending) return;

@@ -3,11 +3,12 @@ import {LIVE, asOf, catalog, deptName, DIMS, fmt, semesterName, type Course} fro
 import {setDetail} from '../dialogs';
 import {sayAll} from '../periods';
 import {glaze, inPlan, rankOf, toggle} from '../plan';
-import {activeClass, anyFilter, classKey, countOf, elsewhere, filters, flipDim, free, hits, narrow, otherLevel, pickGroup, pickLevel, pickYear, resetFilters, setPointed, showMore, shown, wrong} from '../search';
+import {activeClass, anyFilter, classKey, countOf, elsewhere, filters, flipDim, free, hits, narrow, otherLevel, pickGroup, pickLevel, pickStars, pickYear, resetFilters, setPointed, showMore, shown, starCount, wrong} from '../search';
 import {asking, className, grades, hour, pull, pulling} from '../server';
 import {Choose, type Choice} from './Choose';
-import {commenting} from './Comment';
-import {conflict, Syllabus} from './parts';
+import {Bubble} from './Comment';
+import {conflict} from './parts';
+import {Star} from './Star';
 
 /** The seal of the page: the first character of 課程. */
 export const Mark = () => <span id="mark" aria-hidden="true">課</span>;
@@ -81,6 +82,7 @@ function Filters() {
     <div id="classbar"><p id="classnote" role="status">{note()}</p>
       <Check id="own" title="不列出國文、英文等其他單位開的課" hidden={!activeClass()} text="只看本系開的課" on={filters.own} onChange={own => narrow({own})} /></div>
     <div class="chips" id="chips">
+      <Check id="star" title="只列出按過星號的課" text={starCount() ? `已收藏 ${starCount()}` : '已收藏'} on={filters.star} onChange={pickStars} />
       <Check id="seats" text="還有名額" on={filters.seats} onChange={seats => narrow({seats})} />
       <Check id="fit" text="不與課表衝堂" disabled={free()} on={filters.fit} onChange={fit => narrow({fit})} />
       <Check id="open" title="隱藏備註為「遴選不開放選修」或「不開放電腦選課」的課" text="隱藏不開放自選" on={filters.open} onChange={open => narrow({open})} />
@@ -110,19 +112,17 @@ const gpa = (code: string) => { const g = grades[code]; return g?.sameTeacher ? 
 function Row(props: {course: Course}) {
   const code = () => props.course.code, on = () => inPlan(code());
   const trouble = createMemo(() => free() ? null : conflict(props.course));
-  const {Text, Start} = commenting(code);
   const tags = () => [...(props.course.closed ? ['不開放自選'] : []), ...props.course.tags];
   return <li data-code={code()} onPointerOver={() => setPointed(code())} onFocusIn={() => setPointed(code())}>
     <div class="what">
-      <button type="button" class="open num" data-act="info" data-code={code()} onClick={() => setDetail(code())}><b>{props.course.name}</b>{' '}
+      <button type="button" class="open num" data-act="info" data-code={code()} onClick={() => setDetail(code())}><b>{props.course.name}<Bubble code={code()} /></b>{' '}
         <span class="meta"><span class="when">{props.course.when}</span>{`　${props.course.credit} 學分　${props.course.req ?? ''}修${props.course.dim ? `　${props.course.dim} 向度` : ''}`}<span data-gpa={code()}>{gpa(code())}</span></span>{' '}
         <span class="meta"><span class="code">{code()}</span>{`　${props.course.teacher || '教師未定'}　${deptName(props.course.dept)}`}</span></button>
       <Show when={trouble()}>{t => <div class={t().class}>{t().text}</div>}</Show>
       <Show when={rankOf(code()) || tags().length}><div class="tags"><Show when={rankOf(code())}>{no => <span class="tag glaze hue num" style={glaze(code())}>{`志願 ${no()}`}</span>}</Show><For each={tags()}>{tag => <span class="tag">{tag}</span>}</For></div></Show>
-      <Text />
     </div>
     <Seats course={props.course} />
-    <div class="more"><Syllabus course={props.course} text="大綱" /><Start /></div>
+    <Star code={code()} />
     <button type="button" class="add" data-act="toggle" data-code={code()} aria-pressed={on() ? 'true' : 'false'} aria-label={`${on() ? '從課表移除' : '加入課表'} ${props.course.name}`} onClick={() => toggle(code())}>
       <Tick d={on() ? 'M3 9.5l4 4 8-9' : 'M9 2v14M2 9h14'} /></button>
   </li>;
@@ -144,7 +144,7 @@ export function Find() {
       <For each={hits().slice(0, shown())} keyed={c => c.code}>{c => <Row course={c()} />}</For>
     </ul>
     <button type="button" class="link" id="more" data-act="more" hidden={rest() <= 0} onClick={showMore}>{`顯示更多（還有 ${fmt(Math.max(0, rest()))} 門）`}</button>
-    <div id="none" hidden={hits().length > 0}><p id="why" role="status">{wrong() || '沒有符合的課。試著減少關鍵字，或清除條件。'}</p>
+    <div id="none" hidden={hits().length > 0}><p id="why" role="status">{wrong() || (filters.star && !starCount() ? '還沒有收藏的課。按課程旁邊的星號，就能在這裡找到它。' : '沒有符合的課。試著減少關鍵字，或清除條件。')}</p>
       <button type="button" class="link" id="wider" data-act="wider" hidden={!elsewhere()} onClick={() => narrow({level: otherLevel()})}>{`看${filters.level === 'ug' ? '研究所' : '大學部'}的 ${fmt(elsewhere())} 門`}</button></div>
     </div>
   </main>;

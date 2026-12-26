@@ -10,7 +10,8 @@ import {framed, importFile, openImport, setFramed, syllabus} from './dialogs';
 import {HEAD} from './import';
 import {plan, planned} from './plan';
 import {activeClass, classKey, setFree} from './search';
-import {className, findClass, send, sendComments} from './server';
+import {className, findClass, send, sendOwn} from './server';
+import {stars} from './stars';
 import {setView, state, store, view, type View} from './storage';
 import {message, setMessage} from './toast';
 
@@ -39,7 +40,7 @@ function Planner() {
   createEffect(() => view(), v => { document.body.dataset.view = v; });
   createEffect(() => JSON.stringify(state()), store);
   createEffect(() => ({now: plan(), semester: catalog().semester}), ({now, semester}) => { send(now, semester); });
-  createEffect(() => comments(), () => { const soon = setTimeout(sendComments, 400); return () => clearTimeout(soon); });
+  createEffect(() => [comments.all(), stars.all()], () => { const soon = setTimeout(sendOwn, 400); return () => clearTimeout(soon); });
   createEffect(() => planned().length, n => { if (!n) setFree(false); });
   createEffect(() => ({key: activeClass() ? '' : classKey(), name: className(), data: catalog()}), ({key, name}) => {
     const stop = new AbortController();

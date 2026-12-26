@@ -145,6 +145,7 @@ type query struct {
 	credit                   *float64
 	tags, slots              []string
 	within, seats, open, fit bool
+	starred                  bool
 	sort                     string
 	limit, offset            int
 }
@@ -214,6 +215,8 @@ func readQuery(values url.Values, c *Catalog) (*query, error) {
 			flag(&q.open)
 		case "fit":
 			flag(&q.fit)
+		case "starred":
+			flag(&q.starred)
 		case "sort":
 			oneOf(&q.sort, "left", "hot", "time", "credit")
 		case "limit":
@@ -250,6 +253,7 @@ func (c *Catalog) search(q *query, t *table) []*Course {
 			q.credit != nil && o.Credit != *q.credit,
 			q.seats && left != nil && *left <= 0,
 			q.open && o.Closed,
+			q.starred && !slices.Contains(t.personal.stars.Stars, o.Code),
 			slices.ContainsFunc(q.tags, func(tag string) bool { return !slices.Contains(o.Tags, tag) }),
 			q.fit && !t.has(o.Code) && t.taken(o) && !t.canBackUp(o),
 			len(q.slots) > 0 && !o.meets(q.slots, q.within):

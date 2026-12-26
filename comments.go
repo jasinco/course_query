@@ -27,23 +27,57 @@ func (f *planFiles) commentsPath(semester string) string {
 	return filepath.Join(f.dir, "comments-"+semester+".json")
 }
 
-func (f *planFiles) comments(semester string) (*Comments, error) {
+// personal is what the user has added to courses for themselves.
+type personal struct {
+	comments Comments
+	stars    Stars
+}
+
+func (f *planFiles) personal(semester string) (personal, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.readComments(semester)
+	c, err := f.readComments(semester)
+	if err != nil {
+		return personal{}, err
+	}
+	s, err := f.readStars(semester)
+	if err != nil {
+		return personal{}, err
+	}
+	return personal{*c, *s}, nil
+}
+
+// readOwn reads one of the user's files into v. Without such a file, v stays as it is.
+func readOwn(path string, v any) error {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err == nil {
+		err = json.Unmarshal(b, v)
+	}
+	if err != nil {
+		// Never treat a damaged file as an empty one, or the next change would replace it.
+		return fmt.Errorf("cannot read %s: %w", path, err)
+	}
+	return nil
+}
+
+func writeOwn(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return replaceFile(path, append(b, '\n'))
 }
 
 func (f *planFiles) readComments(semester string) (*Comments, error) {
 	c := &Comments{}
-	b, err := os.ReadFile(f.commentsPath(semester))
-	if err == nil {
-		err = json.Unmarshal(b, c)
-	} else if errors.Is(err, fs.ErrNotExist) {
-		err = nil
-	}
-	if err != nil {
-		// As with a plan, a damaged file must not be replaced by the next change.
-		return nil, fmt.Errorf("cannot read %s: %w", f.commentsPath(semester), err)
+	if err := readOwn(f.commentsPath(semester), c); err != nil {
+		return nil, err
 	}
 	c.Semester = semester
 	if c.Comments == nil {
@@ -64,23 +98,16 @@ func (f *planFiles) comment(semester, code, text string) (*Comments, error) {
 	if c.Comments[code] = text; text == "" {
 		delete(c.Comments, code)
 	}
-	b, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	if err := os.MkdirAll(f.dir, 0o755); err != nil {
-		return nil, err
-	}
-	return c, replaceFile(f.commentsPath(semester), append(b, '\n'))
+	return c, writeOwn(f.commentsPath(semester), c)
 }
 
 func (s *store) getComments(w http.ResponseWriter, _ *http.Request) {
-	c, err := s.plans.comments(s.current.Load().Semester)
+	m, err := s.plans.personal(s.current.Load().Semester)
 	if err != nil {
 		refuse(w, http.StatusInternalServerError, err)
 		return
 	}
-	reply(w, http.StatusOK, c)
+	reply(w, http.StatusOK, m.comments)
 }
 
 func (s *store) putComment(w http.ResponseWriter, r *http.Request) {

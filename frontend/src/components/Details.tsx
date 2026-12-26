@@ -7,6 +7,7 @@ import {resetFilters} from '../search';
 import {call, grades, hour, setGrades, setToken, token, type Grades} from '../server';
 import {setView} from '../storage';
 import {CommentBox} from './Comment';
+import {Star} from './Star';
 import {conflict, Lines, Modal, Syllabus} from './parts';
 import {Week} from './Week';
 
@@ -76,30 +77,46 @@ function Info(props: {course: Course}) {
     resetFilters({q, level: ''});
     document.getElementById('find')!.scrollTop = 0;
   };
-  const Fact = (p: {name: string; when?: unknown; children: Element}) => <Show when={p.when === undefined || p.when}><dt>{p.name}</dt><dd>{p.children}</dd></Show>;
+  const added = () => inPlan(code()), full = () => c().left <= 0;
+  const Fact = (p: {name: string; when?: unknown; children: Element}) => <Show when={p.when === undefined || p.when}><div><dt>{p.name}</dt><dd>{p.children}</dd></div></Show>;
+  const Figure = (p: {of: string | number; unit: string; more: string; class?: Record<string, boolean>}) => <p class={p.class}><b>{p.of}</b>{p.unit}<span>{p.more}</span></p>;
   return <div id="info">
-    <div class="band"><div><h3 id="dname">{c().name}</h3><p class="meta num">{`${code()}　${c().teacher || '教師未定'}　${deptName(c().dept)}`}</p>
-      <Show when={trouble()}>{t => <p class={t().class}>{t().text}</p>}</Show></div>
-      <Week course={c()} warn={trouble()?.class === 'warn'} /></div>
+    <div class="band bar">
+      <span class="code">{code()}</span>
+      <button type="button" class={added() ? 'line' : 'solid'} autofocus data-act="toggle" data-code={code()} onClick={() => toggle(code())}>{added() ? '從課表移除' : '加入課表'}</button>
+      <Star code={code()} />
+    </div>
+    <div class="band">
+      <h3 id="dname">{c().name}</h3>
+      <p class="meta">{`${c().teacher || '教師未定'}　${deptName(c().dept)}`}</p>
+      <Show when={trouble()}>{t => <p class={t().class}>{t().text}</p>}</Show>
+      <div class="figures num">
+        <Figure of={c().credit} unit="學分" more={`${c().req ?? ''}修，${c().term === '全' ? '全學年' : '半學年'}`} />
+        <Show when={c().cap != null} fallback={<Figure of={c().enrolled} unit="人已選" more="不限人數" />}>
+          <Figure of={Math.max(0, c().left)} unit={full() ? '已滿' : '剩餘名額'} more={`${c().enrolled} / ${c().cap}`} class={{full: full()}} /></Show>
+        <Show when={c().dim}>{dim => <Figure of={dim()} unit="向度" more={DIMS[dim()] || ''} />}</Show>
+      </div>
+    </div>
     <dl class="num">
-      <Fact name="留言"><CommentBox code={code()} /></Fact>
-      <Fact name="時間"><Show when={c().runs.length} fallback="未定"><Lines of={c().runs.map(r => `${say(r)} 節，${clock(r)}`)} /></Show></Fact>
+      <Fact name="時間"><Show when={c().runs.length} fallback="未定">
+        <div class="time" tabindex="0" onFocus={e => e.currentTarget.querySelector('.map')!.scrollIntoView({block: 'nearest'})}><span><Lines of={c().runs.map(r => `${say(r)} 節，${clock(r)}`)} /></span>
+          <div class="map"><Week course={c()} warn={trouble()?.class === 'warn'} /></div></div></Show></Fact>
       <Fact name="教室" when={c().room.length}>{c().room.join('、')}</Fact>
-      <Fact name="學分">{`${c().credit} 學分，${c().req ?? ''}修，${c().term === '全' ? '全學年' : '半學年'}`}</Fact>
-      <Fact name="通識向度" when={c().dim ?? ''}>{`${c().dim} ${DIMS[c().dim!] || ''}`}</Fact>
-      <Fact name="每週時數">{`上課 ${c().lecture ?? 0}，實習 ${c().lab ?? 0}`}</Fact>
-      <Fact name="選課人數">{`${c().enrolled} 人，其中境外生 ${c().foreign ?? 0} 人`}</Fact>
-      <Fact name="人數上限">{`加退選${limit(c().cap)}，初選${limit(c().cap0)}`}</Fact>
-      <Fact name="校際名額" when={!!(c().ntu || c().ntnu)}>{`臺大 ${c().ntu ?? 0}，臺師大 ${c().ntnu ?? 0}`}</Fact>
+      <Fact name="留言"><CommentBox code={code()} /></Fact>
       <Fact name="備註" when={c().note.length}><Lines of={c().note} /></Fact>
       <Fact name="過去成績" when={LIVE}><div id="past"><Past code={code()} /></div></Fact>
     </dl>
+    <dl class="num small">
+      <Fact name="選課人數">{`${c().enrolled} 人，其中境外生 ${c().foreign ?? 0} 人`}</Fact>
+      <Fact name="人數上限">{`加退選${limit(c().cap)}，初選${limit(c().cap0)}`}</Fact>
+      <Fact name="每週時數">{`上課 ${c().lecture ?? 0}，實習 ${c().lab ?? 0}`}</Fact>
+      <Fact name="校際名額" when={!!(c().ntu || c().ntnu)}>{`臺大 ${c().ntu ?? 0}，臺師大 ${c().ntnu ?? 0}`}</Fact>
+    </dl>
     <div class="foot">
-      <button type="button" class="solid" autofocus data-act="toggle" data-code={code()} onClick={() => toggle(code())}>{inPlan(code()) ? '從課表移除' : '加入課表'}</button>
-      <Syllabus course={c()} text="課程大綱" />
-      <Show when={inPlan(code()) && !plan().must.includes(code())}><button type="button" class="link" data-act="wish" data-code={code()} onClick={() => toggleWish(code())}>{rankOf(code()) ? '移出志願序' : '排入志願'}</button></Show>
+      <Syllabus course={c()} />
+      <Show when={added() && !plan().must.includes(code())}><button type="button" class="link" data-act="wish" data-code={code()} onClick={() => toggleWish(code())}>{rankOf(code()) ? '移出志願序' : '排入志願'}</button></Show>
       <Show when={others()}><button type="button" class="link" data-act="same" data-code={code()} onClick={showOthers}>{`看同名的其他 ${others()} 班`}</button></Show>
-      <button type="button" class="link" data-act="close" style={{'margin-left': 'auto'}} onClick={() => setDetail('')}>關閉</button>
+      <button type="button" class="link" data-act="close" onClick={() => setDetail('')}>關閉</button>
     </div>
   </div>;
 }

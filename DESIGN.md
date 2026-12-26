@@ -154,7 +154,7 @@ Clay and tea: two greens near grey, one bright green, and white.
 
 ## Elevation & Depth
 
-Flat. The two fields differ in tone, and rows are divided by hairlines. Only four things cast a shadow, because they really are in front: a dialog, an open picker, the message at the bottom, and a wish that is being dragged.
+Flat. The two fields differ in tone, and rows are divided by hairlines. Only five things cast a shadow, because they really are in front: a dialog, the small week over it, an open picker, the message at the bottom, and a wish that is being dragged.
 
 ## Shapes
 
@@ -165,7 +165,7 @@ Fields and rows are square. Small things are slightly rounded, like a tile edge:
 ### Buttons
 - **Quiet** (38px): a lighter patch of the field it stands on.
 - **Solid** (44px): moss on sage, stone on moss. One at a time.
-- **Words** (移除, 清空, 大綱): plain text that is underlined under the pointer.
+- **Words** (移除, 清空): plain text that is underlined under the pointer.
 - **Add** (44px square): moss when its row is pointed at, and moss with a matcha tick once the course is in the timetable.
 
 ### Filters
@@ -181,12 +181,22 @@ Fields and rows are square. Small things are slightly rounded, like a tile edge:
 - On a phone the panel comes up from the bottom edge, and the keyboard waits until the search box is touched.
 
 ### Result
-- A row between hairlines: the name, two lines of facts, the seats with a thin bar, the syllabus and the comment as words, one above the other, and the add button. No picture: the week on the right shows where the course goes.
+- A row between hairlines: the name, two lines of facts, the seats with a thin bar, the star, and the add button. The syllabus and the comment are in the details, which a click on the name opens. No picture: the week on the right shows where the course goes.
+
+### Star
+- An outline in the softer ink; solid ink once it is on. It has no colour of its own, because on this page a colour says something about the timetable.
+- 已收藏 comes first among the checkboxes and says how many there are.
 
 ### Comment
-- The user's own words stand on a slip of the lighter shade (`--field`), with a small speech bubble, under the facts of a course. A click turns the slip into the box to write in, in the same place and size.
+- The user writes in the details, on a slip of the lighter shade (`--field`).
 - Everything typed is kept at once, so there is no save button. Enter or a click elsewhere ends it.
-- On the timetable a small solid bubble in the corner of the block says that there is one.
+- Elsewhere a small solid speech bubble says that there is one: after the name in a list, in the corner of a block on the timetable. Pointing at it shows the words.
+
+### Details
+- A dialog with a moss head and a sage body. The bar at the top has the code on the left, and the add button and the star at the right. It stays in view while the rest scrolls. Once the course is added, the button steps back from solid to field.
+- Under the name stand up to three large figures: credits, places left (ember when there are none) and the dimension, each with its unit and small print, as in the header of the week.
+- What a student looks for first is in rows between hairlines, the time at the top. The other numbers are smaller, in two columns.
+- The time has a dotted line. Pointing at it, a tap or the keyboard brings up the week in small on a moss card, with a line that says what the colours are.
 
 ### Timetable
 - Bare tiles are 7.5% white, or 4% in the evening. A course covers its tiles and the grout between them. Backups are narrow numbered strips beside the course they stand in for.

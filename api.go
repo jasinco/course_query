@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"slices"
 	"time"
 )
 
@@ -21,6 +22,7 @@ type courseView struct {
 	Level     string   `json:"level"`
 	Left      *float64 `json:"left"`
 	Planned   bool     `json:"planned"`
+	Starred   bool     `json:"starred"`
 	Wish      int      `json:"wish,omitempty"`
 	Clashes   []string `json:"clashes"`
 	CanBackUp bool     `json:"canBackUp,omitempty"`
@@ -28,7 +30,8 @@ type courseView struct {
 }
 
 func (t *table) view(c *Course) courseView {
-	return courseView{c, c.level(), c.left(), t.has(c.Code), t.rank[c.Code], t.clashes(c), t.canBackUp(c), t.comments[c.Code]}
+	return courseView{c, c.level(), c.left(), t.has(c.Code), slices.Contains(t.personal.stars.Stars, c.Code), t.rank[c.Code], t.clashes(c), t.canBackUp(c),
+		t.personal.comments.Comments[c.Code]}
 }
 
 // planView is the plan with its outcome. Sending it back with changed courses or wishes is a valid update.
@@ -38,9 +41,9 @@ type planView struct {
 	Details []courseView `json:"details"`
 }
 
-func (c *Catalog) view(p *Plan, comments map[string]string) planView {
+func (c *Catalog) view(p *Plan, m personal) planView {
 	t := c.lay(p)
-	t.comments = comments
+	t.personal = m
 	v := planView{p, t.summary(), []courseView{}}
 	for _, course := range t.courses {
 		v.Details = append(v.Details, t.view(course))
@@ -54,6 +57,7 @@ type status struct {
 	Courses     int               `json:"courses"`
 	PlanRev     int               `json:"planRev"`
 	CommentsRev int               `json:"commentsRev"`
+	StarsRev    int               `json:"starsRev"`
 	Refreshing  bool              `json:"refreshing"`
 	NextRefresh *time.Time        `json:"nextRefresh"` // null if one is allowed now
 	Files       map[string]string `json:"files"`
@@ -65,12 +69,12 @@ func (s *store) status() (*status, error) {
 	if err != nil {
 		return nil, err
 	}
-	said, err := s.plans.comments(c.Semester)
+	m, err := s.plans.personal(c.Semester)
 	if err != nil {
 		return nil, err
 	}
-	now := &status{Semester: c.Semester, AsOf: c.AsOf, Courses: len(c.Courses), PlanRev: p.Rev, CommentsRev: said.Rev,
-		Files: map[string]string{"courses": s.path, "plan": s.plans.path(c.Semester), "comments": s.plans.commentsPath(c.Semester)}}
+	now := &status{Semester: c.Semester, AsOf: c.AsOf, Courses: len(c.Courses), PlanRev: p.Rev, CommentsRev: m.comments.Rev, StarsRev: m.stars.Rev,
+		Files: map[string]string{"courses": s.path, "plan": s.plans.path(c.Semester), "comments": s.plans.commentsPath(c.Semester), "stars": s.plans.starsPath(c.Semester)}}
 	if s.busy.TryLock() {
 		if until := s.throttle.Until; time.Now().Before(until) {
 			now.NextRefresh = &until
@@ -139,6 +143,8 @@ func (s *store) handler() http.Handler {
 	mux.HandleFunc("PUT /api/plan", s.putPlan)
 	mux.HandleFunc("GET /api/comments", s.getComments)
 	mux.HandleFunc("PUT /api/comments/{code}", s.putComment)
+	mux.HandleFunc("GET /api/stars", s.getStars)
+	mux.HandleFunc("PUT /api/stars/{code}", s.putStar)
 	mux.HandleFunc("POST /api/refresh", s.postRefresh)
 	mux.HandleFunc("POST /api/classes/{dept}/{year}", s.postClass)
 	mux.HandleFunc("GET /api/grades", s.getGrades)
@@ -171,23 +177,23 @@ func local(next http.Handler) http.Handler {
 	})
 }
 
-// lookup returns the current courses, and the plan and the comments for them.
-func (s *store) lookup(w http.ResponseWriter) (*Catalog, *Plan, map[string]string, bool) {
+// lookup returns the current courses, and the plan, comments and stars for them.
+func (s *store) lookup(w http.ResponseWriter) (*Catalog, *Plan, personal, bool) {
 	c := s.current.Load()
 	p, err := s.plans.load(c.Semester)
-	said := &Comments{}
+	var m personal
 	if err == nil {
-		said, err = s.plans.comments(c.Semester)
+		m, err = s.plans.personal(c.Semester)
 	}
 	if err != nil {
 		refuse(w, http.StatusInternalServerError, err)
-		return nil, nil, nil, false
+		return nil, nil, m, false
 	}
-	return c, p, said.Comments, true
+	return c, p, m, true
 }
 
 func (s *store) getCourses(w http.ResponseWriter, r *http.Request) {
-	c, p, comments, ok := s.lookup(w)
+	c, p, m, ok := s.lookup(w)
 	if !ok {
 		return
 	}
@@ -197,7 +203,7 @@ func (s *store) getCourses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := c.lay(p)
-	t.comments = comments
+	t.personal = m
 	hits := c.search(q, t)
 	sheet := r.URL.Path == "/api/courses.csv"
 	if sheet && !r.URL.Query().Has("limit") {
@@ -217,7 +223,7 @@ func (s *store) getCourses(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *store) getCourse(w http.ResponseWriter, r *http.Request) {
-	c, p, comments, ok := s.lookup(w)
+	c, p, m, ok := s.lookup(w)
 	if !ok {
 		return
 	}
@@ -227,13 +233,13 @@ func (s *store) getCourse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := c.lay(p)
-	t.comments = comments
+	t.personal = m
 	reply(w, http.StatusOK, t.view(course))
 }
 
 func (s *store) getPlan(w http.ResponseWriter, _ *http.Request) {
-	if c, p, comments, ok := s.lookup(w); ok {
-		reply(w, http.StatusOK, c.view(p, comments))
+	if c, p, m, ok := s.lookup(w); ok {
+		reply(w, http.StatusOK, c.view(p, m))
 	}
 }
 
@@ -275,7 +281,7 @@ func (s *store) putPlan(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, err)
 		return
 	}
-	said, err := s.plans.comments(c.Semester)
+	m, err := s.plans.personal(c.Semester)
 	if err != nil {
 		refuse(w, http.StatusInternalServerError, err)
 		return
@@ -283,11 +289,11 @@ func (s *store) putPlan(w http.ResponseWriter, r *http.Request) {
 	saved, err := s.plans.save(next)
 	switch {
 	case errors.Is(err, errStale):
-		reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "plan": c.view(saved, said.Comments)})
+		reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "plan": c.view(saved, m)})
 	case err != nil:
 		refuse(w, http.StatusInternalServerError, err)
 	default:
-		reply(w, http.StatusOK, c.view(saved, said.Comments))
+		reply(w, http.StatusOK, c.view(saved, m))
 	}
 }
 
