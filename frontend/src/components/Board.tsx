@@ -9,6 +9,7 @@ import {setView} from '../storage';
 import {Bubble} from './Comment';
 import {Grid} from './Grid';
 import {Odds} from './Odds';
+import {Offer} from './Offer';
 import {Wishes} from './Wishes';
 
 /** One course in the lists below the timetable. */
@@ -62,6 +63,7 @@ export function Board() {
     <div id="plan">
       <section id="wishes" hidden={!plan().wish.length}><header><h3>登記志願</h3>
         <button type="button" class="link" id="copyrank" data-act="copyrank" title="用 Firefox 外掛帶到學校的「初選登記選課」頁" onClick={copyWishes}>複製志願序</button></header><p>上面的優先，拖曳 ☰ 調整順序。時間重疊或同一門課的志願互為備選，不算衝堂。</p><Wishes /></section>
+      <Offer />
       <Odds />
       <section id="required" hidden={!must().length}><details><summary><h3>必修課</h3><span id="mustn" class="num">{`${must().length} 門`}</span></summary><p>已在學校的選課清單裡，不用排志願。</p>
         <ul id="must"><For each={must()}>{code => <Line code={code} />}</For></ul></details></section>

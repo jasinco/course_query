@@ -44,6 +44,14 @@ Commands:
   plan odds [-growth 0|30|100] the chance of each ranked choice, by subject, and a better order if there is one;
                                -growth is how many percent more may register (30), -apply saves the better order
   plan set < plan.json         replace the timetable, as PUT /api/plan does
+  suggest                      the ranking that agents propose, apart from the user's own
+  suggest add CODE... [-at N] [-why TEXT]
+                               the first change starts from the user's ranking; also remove, and rank CODE -at N
+  suggest set CODE...          the whole order; without codes it reads JSON, as PUT /api/proposal does
+  suggest why CODE TEXT        why a course is there; suggest note TEXT is about the whole; suggest clear empties it
+  suggest odds [-growth 30]    the chances after a pull
+  suggest pull [CODE...]       put it, or only these courses, into the timetable, once the user agrees;
+                               suggest dismiss turns it down
   class CS 1                   what the school lists for a department and year
   grades [CODE...]             past grades from myNTUST; without a code, the saved ones
   refresh                      download new numbers from the school
@@ -113,6 +121,8 @@ func (c *command) run(name string, args []string) error {
 		return c.search(args)
 	case "plan":
 		return c.plan(args)
+	case "suggest":
+		return c.suggest(args)
 	case "help":
 		return flag.ErrHelp
 	}
@@ -626,22 +636,9 @@ func (c *command) showOdds(answer []byte) error {
 		c.say("There are no ranked choices, so there is nothing to draw")
 		return nil
 	}
-	names := map[string]*Course{}
-	for _, s := range slices.Concat(v.Subjects, v.suggested()) {
-		for _, w := range s.Wishes {
-			if names[w.Code] != nil {
-				continue
-			}
-			answer, err := c.call("GET", coursePath("courses/", w.Code), nil)
-			if err != nil {
-				return err
-			}
-			var o courseView
-			if err := json.Unmarshal(answer, &o); err != nil {
-				return err
-			}
-			names[w.Code] = o.Course
-		}
+	names, err := c.named(slices.Concat(v.Subjects, v.suggested()))
+	if err != nil {
+		return err
 	}
 	c.say("Estimated chances if %d%% more register. Numbers as of %s.", v.Growth, shortTime(v.AsOf))
 	c.showSubjects(v.Subjects, names, nil)
@@ -654,6 +651,28 @@ func (c *command) showOdds(answer []byte) error {
 	}
 	c.say("How other students rank a course is not known, so take these as a rough guide.")
 	return nil
+}
+
+// named looks up the courses of these subjects.
+func (c *command) named(all []subjectOdds) (map[string]*Course, error) {
+	names := map[string]*Course{}
+	for _, s := range all {
+		for _, w := range s.Wishes {
+			if names[w.Code] != nil {
+				continue
+			}
+			answer, err := c.call("GET", coursePath("courses/", w.Code), nil)
+			if err != nil {
+				return nil, err
+			}
+			var o courseView
+			if err := json.Unmarshal(answer, &o); err != nil {
+				return nil, err
+			}
+			names[w.Code] = o.Course
+		}
+	}
+	return names, nil
 }
 
 func (v *oddsView) suggested() []subjectOdds {

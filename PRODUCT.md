@@ -12,7 +12,7 @@ Students at NTUST (臺科大, Taiwan Tech), who read Traditional Chinese. They u
 
 The job: find courses that fit into the week they already have, and decide which ones to register for and in what order, knowing that popular courses are drawn by lot.
 
-A second user is software: AI agents and scripts use the same planner through a local API and a command line.
+A second user is software: AI agents and scripts use the same planner through a local API and a command line. Agents have a ranking of their own to work on. The student sees it beside theirs and decides what to pull from it.
 
 ## Product Purpose
 

@@ -78,15 +78,15 @@ export const outcome = createMemo(() => {
   return {taken, backup};
 });
 
-/** Changes the timetable and says so, with a way back. What is left out stays as it is. */
-export function change(next: Partial<Plan>, text?: string) {
+/** Changes the timetable and says so, with a way back. What is left out stays as it is. undone runs after the way back. */
+export function change(next: Partial<Plan>, text?: string, undone?: () => void) {
   const old = plan(), codes = next.codes ?? old.codes;
   const wish = (next.wish ?? old.wish).filter(c => codes.includes(c));
   const must = (next.must ?? old.must).filter(c => codes.includes(c) && !wish.includes(c));
   setFresh(new Set(codes.filter(c => !old.codes.includes(c))));
   setPlan({...old, ...next, codes, wish, must});
   flush();
-  if (text) toast(text, () => setPlan(now => ({...old, term: now.term})));
+  if (text) toast(text, () => { setPlan(now => ({...old, term: now.term})); undone?.(); });
 }
 
 export function toggle(code: string) {

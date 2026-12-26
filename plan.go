@@ -54,7 +54,8 @@ func (p *Plan) check() error {
 	return nil
 }
 
-// planFiles keeps each semester's plan in its own JSON file, and the user's comments and stars in two others.
+// planFiles keeps each semester's plan in its own JSON file, and the user's comments and stars and the agents' proposal in
+// others.
 type planFiles struct {
 	dir string
 	mu  sync.Mutex
@@ -101,6 +102,11 @@ func (f *planFiles) save(next *Plan) (*Plan, error) {
 	if next.Rev != now.Rev {
 		return now, errStale
 	}
+	return f.store(now, next)
+}
+
+// store puts next in the place of now. The caller holds the lock.
+func (f *planFiles) store(now, next *Plan) (*Plan, error) {
 	required := next.Required
 	if required == nil {
 		required = slices.DeleteFunc(slices.Clone(now.Required), func(code string) bool {

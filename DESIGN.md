@@ -215,6 +215,11 @@ Fields and rows are square. Small things are slightly rounded, like a tile edge:
 - Chances are rounded to 5% and end in "95% 以上" and "不到 5%", because nobody can know them better.
 - The better order lies on a slip of field, with what it gains first. A course that would be new has an outlined number instead of a glaze. Nothing changes until the button is pressed.
 
+### Proposal of an agent
+- A ranking on a slip of field between the user's own and the odds, only while it waits for a decision. The words of the agent are in ink, and always plain text.
+- Its order has the glazes of the user's ranking, with an outlined number for a course that is not in it yet. What it would do to the chances comes first.
+- The two decisions stand together at the end: one solid button to take it, and a quiet one to pass. Both can be undone from the message.
+
 ### Messages
 - At the bottom, above the tabs on a phone. What was done is on matcha and leaves after 6 seconds, with 復原 if there is a way back.
 - If the planner stops answering, a notice on ember lies above that. It says what happens to changes made meanwhile, and stays until the planner is back or the user closes it. A quick restart shows nothing.

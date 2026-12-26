@@ -1,6 +1,7 @@
 import {createSignal, flush} from 'solid-js';
 import {LIVE, catalog, type Course} from './catalog';
 import {change, plan} from './plan';
+import {offer, setOffered} from './proposal';
 import {call} from './server';
 import {toast} from './toast';
 
@@ -29,6 +30,20 @@ export async function askOdds(key: string, signal: AbortSignal) {
     flush();
   } catch (e) {
     if (!signal.aborted) { console.warn(e); setOdds(null); }
+  }
+}
+
+/** What the chances after a pull depend on. */
+export const offerKey = () => { const p = offer(); return p ? JSON.stringify([p.after.courses, p.after.wishes, p.after.required, growth(), catalog().asof]) : ''; };
+/** Asks for the chances after pulling the proposal. */
+export async function askOffer(key: string, signal: AbortSignal) {
+  const p = offer();
+  if (!key || !p) { setOffered([]); return; }
+  try {
+    const {ok, data} = await call<Odds>(`plan/odds?${new URLSearchParams({growth: growth(), courses: p.after.courses.join(), wishes: p.after.wishes.join(), required: p.after.required.join()})}`, 'GET', undefined, signal);
+    if (!signal.aborted) { setOffered(ok ? data.subjects : []); flush(); }
+  } catch (e) {
+    if (!signal.aborted) { console.warn(e); setOffered([]); }
   }
 }
 

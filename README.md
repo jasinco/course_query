@@ -60,6 +60,7 @@ go run .
 - **匯入選課清單**：把學校選課系統裡的課表或志願序帶進來。可以貼上 [Firefox 外掛](#firefox-外掛)複製的內容，或在「選課清單」、「初選登記選課」頁面按 Ctrl+S 存檔，再選擇那個檔案。兩頁都匯入後，只在「選課清單」裡的課會收在「必修課」裡，不用排志願。
 - **帶回學校的頁面**：志願排好後按「複製志願序」，再到學校的「初選登記選課」頁按 [Firefox 外掛](#firefox-外掛)的「匯入志願序」，不用一門一門拖。
 - **看過去的成績**：課程的詳細資料會顯示 [myNTUST](https://myntust.com) 上的平均 GPA 和成績分布，並註明是哪個學期、哪位老師。需要自己的 API Token，見[過去成績](#過去成績)。
+- **AI 代理的建議**：AI 代理可以排另外一份志願序，附上每門課的理由，不會動到你的。頁面會把它和你目前的順序、中籤機會放在一起比較，由你決定整份採用、只加其中一門，或是略過。採用後可以復原，也不會移除你原本的志願。
 - **給 AI 代理和程式使用**：程式執行時提供本機 API，可以查課程、讀取和修改課表，說明見 [API.md](API.md)。也可以直接用[命令列](#命令列)。
 - **看上課時間的位置**：在課程的詳細資料裡，指著「時間」就會出現小課表，標出這門課、你已排的課和衝堂的時段。手機上點一下時間即可。
 - **課程大綱**：在課程的詳細資料裡按「課程大綱」，會開啟學校的課程查詢頁面並填好課號，按「查詢」後再點「⋯」。
@@ -70,7 +71,7 @@ go run .
 
 圖中的課表是範例。
 
-課表、留言和收藏存在你的電腦裡（`~/.config/course-query/` 的 `plan-1152.json`、`comments-1152.json` 和 `stars-1152.json`，每學期各一個檔案），不會上傳。直接點兩下網頁檔使用時，則只存在瀏覽器裡。
+課表、留言、收藏和 AI 代理的建議存在你的電腦裡（`~/.config/course-query/` 的 `plan-1152.json`、`comments-1152.json`、`stars-1152.json` 和 `proposal-1152.json`，每學期各一個檔案），不會上傳。直接點兩下網頁檔使用時，則只存在瀏覽器裡。
 
 > **注意：** 從選課系統存下來的網頁含有你的姓名和登入憑證，請不要分享或上傳。放在 `saved/` 資料夾裡的檔案會被 Git 忽略。
 
@@ -102,6 +103,7 @@ go run .
 | `./course-query plan add CS1006302` | 加入課表，移除用 `remove` |
 | `./course-query plan rank CS1006302 -at 1` | 排成第 1 志願，取消用 `unrank` |
 | `./course-query plan odds` | 估計各志願的中籤機會並建議順序，加上 `-apply` 就套用 |
+| `./course-query suggest` | 看 AI 代理建議的志願序。代理用 `suggest add`、`rank`、`why` 等指令修改它，你同意後才用 `suggest pull` 放進課表 |
 | `./course-query plan -csv -o 課表.csv` | 把課表存成 CSV，包含留言 |
 | `./course-query search -dept CS -csv -o 資工.csv` | 把所有符合的課存成 CSV |
 | `./course-query class CS 1` | 學校排給資訊工程系一年級的課 |
@@ -190,6 +192,7 @@ make plugin   # 產生 course-query.xpi
 | `plan.go` | 儲存課表，計算衝堂、備選和學分 |
 | `comments.go` | 儲存留言 |
 | `stars.go` | 儲存收藏 |
+| `proposal.go`、`suggest.go` | AI 代理建議的志願序，以及它的指令 |
 | `csv.go` | 匯出 CSV |
 | `names.go` | 系所代碼與課程標籤 |
 | `plugins/firefox/` | Firefox 外掛：`copy.js` 從學校複製清單，`rank.js` 把志願序帶回學校的頁面 |
