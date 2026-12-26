@@ -27,12 +27,13 @@ Every course is shown against the student's own week. Empty periods are painted 
 - A small program runs on the student's own computer and opens the page in a browser. The page also works as a single file, without the program.
 - Work goes back and forth between searching and the timetable, often dozens of times in one sitting.
 - Lists come in from two pages of the school's system, 選課清單 and 初選登記選課, by a Firefox plugin, by pasting, or from a saved page.
+- The ranking goes back to 初選登記選課 by the same plugin. The student sees the new order on the school's page and agrees before anything is sent. It uses the page's own steps, adds one course at a time, and never takes one off.
 - Syllabi open on the school's own page. Past grades come from myNTUST with the student's own token.
 - About 2,000 courses in a semester; one search can show from none to all of them.
 
 ## Capabilities and Constraints
 
-- Not official, and it does not register anyone for a course. The page says so.
+- Not official, and the planner does not register anyone for a course. The page says so. Only the plugin can, on the school's own page, when the student presses its button and confirms.
 - Seat numbers are as old as the last download, which the page states. They are not live.
 - Requests to the school are few and slow on purpose. The page must not cause more of them.
 - Terms are the school's: 學分, 必修, 選修, 通識向度 (A to F), 志願, 衝堂, 加退選, 初選, 節次 0 to 10 and A to D.

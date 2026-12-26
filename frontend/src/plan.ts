@@ -139,6 +139,13 @@ export function importCodes(listed: string[], kind?: string, term?: string) {
     `${done}${notes}${alts.length ? `。時間重疊的 ${alts.length} 門已排入志願序，請確認先後` : ''}${marked && must.length ? `。不在志願序裡的 ${must.length} 門列為必修課` : ''}`);
 }
 
+/** The ranking alone, for plugins/firefox to bring into the school's page. import.ts reads the same heading. */
+export async function copyWishes() {
+  const {wish} = plan(), {semester} = catalog();
+  const text = [`臺科大志願序${semester ? ` ${semester}` : ''}`, ...wish.map(code => `${code}\t${courseOf(code)?.name ?? ''}`)].join('\n') + '\n';
+  try { await navigator.clipboard.writeText(text); toast(`已複製 ${wish.length} 個志願，到學校的「初選登記選課」按外掛的「匯入志願序」`); } catch { toast('瀏覽器不允許複製'); }
+}
+
 export async function copy() {
   const {codes, wish} = plan();
   const text = [...codes.filter(c => !rankOf(c)), ...wish].map(code => {

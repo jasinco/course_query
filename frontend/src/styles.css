@@ -230,7 +230,7 @@ body:has(.panel:popover-open) :is(#top,#board,#list,#more,#tabs){pointer-events:
 #plan #ranked li{position:relative;scroll-margin:8px 0 84px}
 #ranked li>i{flex:none;width:36px;height:36px;border-radius:5px;font-style:normal;font-weight:800;font-size:20px;letter-spacing:-.03em;display:grid;place-items:center}
 /* The odds. A bar for each subject, in the colours of its wishes; what is left of it is the risk. */
-#odds header{display:flex;align-items:center;justify-content:space-between;gap:12px}#odds .pick{color:var(--soft);font-size:14px}
+#plan header{display:flex;align-items:center;justify-content:space-between;gap:12px}#odds .pick{color:var(--soft);font-size:14px}
 #odds .chances{display:grid;gap:22px;margin:18px 0 26px}#odds .chances>li{display:block;padding:0;box-shadow:none}
 #odds h4{display:flex;align-items:baseline;gap:10px;font-size:16px}#odds h4 strong{margin-left:auto;font-size:20px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
 #odds em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--red)}#odds .weak strong{color:var(--red)}
