@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"io"
 	"log"
@@ -34,6 +35,8 @@ func free(t *testing.T) int {
 	return portOf(l)
 }
 
+func typing(text string) *bufio.Scanner { return bufio.NewScanner(strings.NewReader(text)) }
+
 func logged(t *testing.T) *bytes.Buffer {
 	var b bytes.Buffer
 	log.SetOutput(&b)
@@ -45,7 +48,7 @@ func TestPortFallsBack(t *testing.T) {
 	said := logged(t)
 	busy, _ := taken(t)
 	want := free(t)
-	l, port, err := claim([]int{busy, want}, "", nil)
+	l, port, err := claim([]int{busy, want}, nil)
 	if err != nil || l == nil || port != want {
 		t.Fatalf("got port %d, %v; want %d", port, err, want)
 	}
@@ -60,7 +63,7 @@ func TestNoPortAsks(t *testing.T) {
 	a, _ := taken(t)
 	b, _ := taken(t)
 	want := free(t)
-	l, port, err := claim([]int{a, b}, "", strings.NewReader("\nabc\n70000\n"+strconv.Itoa(want)+"\n"))
+	l, port, err := claim([]int{a, b}, typing("\nabc\n70000\n"+strconv.Itoa(want)+"\n"))
 	if err != nil || l == nil || port != want {
 		t.Fatalf("got port %d, %v; want %d", port, err, want)
 	}
@@ -85,7 +88,7 @@ func TestPortFreedWhileAsking(t *testing.T) {
 		other.Close()
 		enter.Write([]byte("\n"))
 	}()
-	l, got, err := claim([]int{port}, "", in)
+	l, got, err := claim([]int{port}, bufio.NewScanner(in))
 	if err != nil || got != port {
 		t.Fatalf("got port %d, %v; want %d", got, err, port)
 	}
@@ -95,27 +98,10 @@ func TestPortFreedWhileAsking(t *testing.T) {
 func TestNoPortAndNobodyToAsk(t *testing.T) {
 	logged(t)
 	busy, _ := taken(t)
-	if _, _, err := claim([]int{busy}, "", nil); err == nil || !strings.Contains(err.Error(), strconv.Itoa(busy)) {
+	if _, _, err := claim([]int{busy}, nil); err == nil || !strings.Contains(err.Error(), strconv.Itoa(busy)) {
 		t.Errorf("without input: %v", err)
 	}
-	if _, _, err := claim([]int{busy}, "", strings.NewReader("")); err == nil {
+	if _, _, err := claim([]int{busy}, typing("")); err == nil {
 		t.Error("no error at the end of the input")
 	}
-}
-
-func TestRunningPlannerIsFound(t *testing.T) {
-	logged(t)
-	busy, _ := taken(t)
-	x := newTerminal(t, testStore(t).handler())
-	spare := free(t)
-	for _, semester := range []string{"", "1152"} {
-		if l, port, err := claim([]int{busy, x.port, spare}, semester, nil); err != nil || l != nil || port != x.port {
-			t.Errorf("semester %q: got %v on port %d, %v; want the planner on %d", semester, l, port, err, x.port)
-		}
-	}
-	l, port, err := claim([]int{x.port, spare}, "1151", nil)
-	if err != nil || l == nil || port != spare {
-		t.Fatalf("another semester: got port %d, %v; want %d", port, err, spare)
-	}
-	l.Close()
 }

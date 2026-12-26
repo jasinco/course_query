@@ -2,18 +2,14 @@ package main
 
 import (
 	"bufio"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net"
-	"net/http"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // ports are where the page can be without -port, best first. Commands look for the planner in the same places. They
@@ -21,28 +17,6 @@ import (
 var ports = []int{8765, 8766, 8767, 18765, 28765}
 
 func address(port int) string { return fmt.Sprintf("http://127.0.0.1:%d/", port) }
-
-// The transport uses no proxy. A program that takes connections and says nothing must not hold up the start.
-var prober = &http.Client{Timeout: time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
-
-// planners returns the candidates where a planner answers, and the semester that each one has.
-func planners(candidates []int) (found []int, semesters map[int]string) {
-	semesters = map[int]string{}
-	for _, port := range candidates {
-		reply, err := prober.Get(address(port) + "api/status")
-		if err != nil {
-			continue
-		}
-		var s status
-		err = json.NewDecoder(io.LimitReader(reply.Body, 1<<20)).Decode(&s)
-		reply.Body.Close()
-		if err == nil && semesterForm(s.Semester) && s.Files["plan"] != "" {
-			found = append(found, port)
-			semesters[port] = s.Semester
-		}
-	}
-	return found, semesters
-}
 
 // listenOn takes the first candidate that is free. The error says what is wrong with each of them.
 func listenOn(candidates []int) (net.Listener, error) {
@@ -62,21 +36,10 @@ func listenOn(candidates []int) (net.Listener, error) {
 	return nil, errors.Join(all...)
 }
 
-// claim finds a port for the page. If a planner with this semester ("" for any) is already running, it returns the
-// port of that one and no listener. If no port is free it says so and waits for the user, who would otherwise only see
-// the window close. in is nil if nobody can answer.
-func claim(candidates []int, semester string, in io.Reader) (net.Listener, int, error) {
-	var answers *bufio.Scanner
-	if in != nil {
-		answers = bufio.NewScanner(in)
-	}
+// claim finds a port for the page. If none is free it says so and waits for the user, who would otherwise only see the
+// window close. answers is nil if nobody can reply.
+func claim(candidates []int, answers *bufio.Scanner) (net.Listener, int, error) {
 	for try := candidates; ; {
-		found, semesters := planners(try)
-		for _, port := range found {
-			if semester == "" || semesters[port] == semester {
-				return nil, port, nil
-			}
-		}
 		listener, err := listenOn(try)
 		if err == nil {
 			port := listener.Addr().(*net.TCPAddr).Port
@@ -118,9 +81,9 @@ func askPort(answers *bufio.Scanner) (int, bool) {
 }
 
 // person returns the input if someone can type there, and nil for a script, a pipe or a service.
-func person(f *os.File) io.Reader {
+func person(f *os.File) *bufio.Scanner {
 	if info, err := f.Stat(); err != nil || info.Mode()&os.ModeCharDevice == 0 {
 		return nil
 	}
-	return f
+	return bufio.NewScanner(f)
 }

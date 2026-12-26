@@ -15,12 +15,12 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -60,18 +60,21 @@ func main() {
 				os.Exit(2)
 			}
 		})
-		if len(candidates) > 1 {
-			if found, _ := planners(candidates); len(found) > 0 {
-				*port = found[0]
+		if dir, err := ownDir(); err == nil && len(candidates) > 1 {
+			if found, now := findPlanner(dir, candidates); now != nil {
+				*port = found
 			}
 		}
 		os.Exit(runCommand(*port, flag.Args(), os.Stdin, os.Stdout, os.Stderr))
 	}
-	s, err := newStore(*semester)
-	if err == nil && *download {
-		err = s.export("courses.js")
-	} else if err == nil {
-		err = serve(s, candidates, *open)
+	var err error
+	if *download {
+		var s *store
+		if s, err = newStore(*semester); err == nil {
+			err = s.export("courses.js")
+		}
+	} else {
+		err = start(*semester, candidates, *open)
 	}
 	if err != nil {
 		log.Fatal(err)
@@ -93,6 +96,12 @@ type store struct {
 	book gradeBook // past grades from myNTUST
 }
 
+// ownDir is where the user's own work is kept. It does not belong in a cache that may be cleared.
+func ownDir() (string, error) {
+	config, err := os.UserConfigDir()
+	return filepath.Join(config, "course-query"), err
+}
+
 func newStore(semester string) (*store, error) {
 	dir, err := os.UserCacheDir()
 	if err != nil {
@@ -108,13 +117,12 @@ func newStore(semester string) (*store, error) {
 	} else if !semesterForm(name) {
 		return nil, fmt.Errorf("%q is not a semester; use a form such as 1151, 1152 or 114H", name)
 	}
-	// Timetables are the user's own work, so they do not belong in a cache that may be cleared.
-	config, err := os.UserConfigDir()
+	own, err := ownDir()
 	if err != nil {
 		return nil, err
 	}
 	s := &store{semester: semester, path: filepath.Join(dir, name+".json"), throttle: loadThrottle(dir),
-		plans: planFiles{dir: filepath.Join(config, "course-query")}}
+		plans: planFiles{dir: own}}
 	s.book.load(s.gradesPath())
 	if b, err := os.ReadFile(s.path); err == nil {
 		c := new(Catalog)
@@ -170,34 +178,51 @@ func (s *store) export(path string) error {
 	return replaceFile(path, b)
 }
 
-func serve(s *store, candidates []int, open bool) error {
-	semester := s.semester
-	if c := s.current.Load(); semester == "" && c != nil {
-		semester = c.Semester
-	}
-	listener, port, err := claim(candidates, semester, person(os.Stdin))
+// start runs the planner, or shows the page of the one that is already running.
+func start(semester string, candidates []int, open bool) error {
+	dir, err := ownDir()
 	if err != nil {
 		return err
 	}
-	url := address(port)
-	if listener == nil {
-		// A second one would only be another way to change the same timetable.
-		log.Printf("Course-query is already running at %s  To start it anew, stop that one first", url)
+	answers := person(os.Stdin)
+	lock, port, now, err := alone(dir, candidates, answers)
+	if err != nil {
+		return err
+	}
+	if now != nil {
+		if semester != "" && semester != now.Semester {
+			return fmt.Errorf("course-query is already running at %s with semester %s\nStop that one first to open %s", address(port), now.Semester, semester)
+		}
+		log.Printf("Course-query is already running at %s with semester %s", address(port), now.Semester)
 		if open {
-			openBrowser(url)
+			openBrowser(address(port))
 		}
 		return nil
 	}
+	defer lock.Close()
+	s, err := newStore(semester)
+	if err != nil {
+		return err
+	}
+	listener, port, err := claim(candidates, answers)
+	if err != nil {
+		return err
+	}
+	if err := notePort(lock, port); err != nil {
+		return fmt.Errorf("cannot note the port: %w", err)
+	}
+	return serve(s, listener, port, open)
+}
+
+func serve(s *store, listener net.Listener, port int, open bool) error {
 	if s.current.Load() == nil {
 		log.Print("Downloading the courses for the first time. This takes about 20 seconds...")
 		if _, err := s.refresh(); err != nil {
 			return err
 		}
 	}
+	url := address(port)
 	log.Printf("Open %s  (Ctrl+C to stop)", url)
-	if !slices.Contains(ports, port) {
-		log.Printf("Commands such as search need -port %d to find it", port)
-	}
 	if open {
 		openBrowser(url)
 	}
