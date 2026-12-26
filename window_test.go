@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -21,7 +22,8 @@ import (
 // The tests run inside the app, on a desktop that only exists in memory.
 func TestMain(m *testing.M) { os.Exit(apptest.Run(m)) }
 
-func portOf(t *testing.T, h http.Handler) int {
+// serving returns the port where h answers.
+func serving(t *testing.T, h http.Handler) int {
 	t.Helper()
 	server := httptest.NewServer(h)
 	t.Cleanup(server.Close)
@@ -39,7 +41,7 @@ func portOf(t *testing.T, h http.Handler) int {
 func TestWindowShowsThePage(t *testing.T) {
 	apptest.Reset()
 	started := false
-	w := &window{port: 9000, start: func() error { started = true; return nil }}
+	w := &window{port: 9000, start: func(func()) error { started = true; return nil }}
 	win := w.open()
 	defer win.Close()
 	if err := w.fill(win); err != nil {
@@ -64,7 +66,7 @@ func TestWindowExplainsAFailedDownload(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			apptest.Reset()
-			w := &window{port: 9000, slow: true, start: func() error { return c.err }}
+			w := &window{port: 9000, start: func(waiting func()) error { waiting(); return c.err }}
 			win := w.open()
 			defer win.Close()
 			if err := w.fill(win); !errors.Is(err, c.err) {
@@ -81,36 +83,38 @@ func TestWindowExplainsAFailedDownload(t *testing.T) {
 	}
 }
 
-func TestRunningPlannerIsRecognised(t *testing.T) {
-	planner := portOf(t, testStore(t).handler())
-	if got := running(planner); got != "1152" {
-		t.Errorf("a planner: got %q", got)
+func TestStartMeetsTheRunningPlanner(t *testing.T) {
+	home := t.TempDir()
+	for _, name := range []string{"XDG_CONFIG_HOME", "HOME", "AppData"} {
+		t.Setenv(name, home)
 	}
-	if got := running(portOf(t, http.NotFoundHandler())); got != "" {
-		t.Errorf("another program: got %q", got)
+	dir, err := ownDir()
+	if err != nil {
+		t.Fatal(err)
 	}
-	// Its window or tab would show other courses than the user asked for.
+	s := testStore(t)
+	s.plans.dir = dir
+	running := []int{serving(t, s.handler())}
 	var other *otherSemester
-	if _, err := take(planner, "1151", inBrowser); !errors.As(err, &other) || other.semester != "1152" {
+	if err := start("1151", running, nowhere); !errors.As(err, &other) || other.semester != "1152" {
 		t.Errorf("another semester: got %v", err)
 	}
-	for _, wanted := range []string{"", "1152"} {
-		if listener, err := take(planner, wanted, inBrowser); listener != nil || err != nil {
-			t.Errorf("the same courses, asked for as %q: got %v, %v", wanted, listener, err)
+	for _, semester := range []string{"", "1152"} {
+		if err := start(semester, running, nowhere); err != nil {
+			t.Errorf("the same courses, asked for as %q: got %v", semester, err)
 		}
 	}
-	var taken *portTaken
-	if _, err := take(planner, "", nowhere); !errors.As(err, &taken) {
-		t.Errorf("a second server: got %v", err)
+	// None of them was the planner, so the lock has to be free.
+	lock, err := lockFiles(dir)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := take(portOf(t, http.NotFoundHandler()), "", inBrowser); !errors.As(err, &taken) {
-		t.Errorf("a port that another program has: got %v", err)
-	}
+	lock.Close()
 }
 
 // Without a GTK that mygo can use, one of the desktop's own programs shows the error.
 func TestFailuresAreShownWithoutGTK(t *testing.T) {
-	err := &portTaken{8765, errors.New("address in use")}
+	err := &noPort{[]int{8765}, errors.New("port 8765: address in use")}
 	for _, only := range []string{"zenity", "kdialog", "notify-send"} {
 		command := plainly(func(name string) (string, error) {
 			if name != only {
@@ -154,8 +158,10 @@ func TestFailuresAreExplained(t *testing.T) {
 		err             error
 		message, detail string
 	}{
-		"a port in use":    {&portTaken{8765, errors.New("address in use")}, "8765", "-port 9000"},
-		"another semester": {&otherSemester{"1152", "1151", 8765}, "1152", "-semester 1151"},
+		"no free port":     {fmt.Errorf("%w\nmore", &noPort{ports, errors.New("port 8765: in use")}), "佔用", "8765"},
+		"the port wanted":  {&noPort{[]int{9000}, errors.New("port 9000: in use")}, "連接埠 9000", "關閉"},
+		"no answer":        {errSilent, "沒有回應", "下載"},
+		"another semester": {&otherSemester{"1152", "1151", 8765}, "1152", "1151"},
 		"anything else":    {errors.New("disk full"), "無法開啟", "disk full"},
 	} {
 		if message, detail := remedy(c.err); !strings.Contains(message, c.message) || !strings.Contains(detail, c.detail) {

@@ -33,11 +33,11 @@ h1{margin:0;font-size:1.5rem}p{margin:0}</style>
 // window is the planner's own window. It shows the same page as a browser would, from the same address, so the API and
 // the commands work beside it.
 type window struct {
+	dir      string // of the files that the planner uses
 	port     int
 	borrowed bool // the page comes from a planner that runs elsewhere, and goes on without this window
-	// start makes the page available. slow says that it takes a while. nil if a planner already runs.
-	start func() error
-	slow  bool
+	// start makes the page available, and calls waiting first if that takes a while. nil if a planner already runs.
+	start func(waiting func()) error
 }
 
 // noDisplay reports whether there is no desktop to show anything on.
@@ -109,14 +109,10 @@ func cardWorks(root string, getenv func(string) string) bool {
 	return len(cards) > 0
 }
 
-// claim reports whether this program may open the window for its port. If one is open already, that one comes to the
-// front instead.
+// claim reports whether this program may open the window. If one is open already, that one comes to the front instead.
+// This is apart from the lock on the files, because the window can also show the page of a planner without one.
 func (w *window) claim() bool {
-	name := "course-query"
-	if w.port != usualPort {
-		name += fmt.Sprint("-", w.port)
-	}
-	mygo.App.SetName(name)
+	mygo.App.SetName("course-query")
 	return mygo.App.RequestSingleInstanceLock()
 }
 
@@ -127,10 +123,10 @@ func introduce() {
 
 // tell shows what went wrong before there was a window or a page, and returns once the user has read it. A program that was
 // started from the desktop has no terminal to say it in. It has to run on the main goroutine, and nothing can be shown
-// after it.
-func (p place) tell(err error) {
+// after it. It returns the same error.
+func (p place) tell(err error) error {
 	if p == nowhere || noDisplay() {
-		return
+		return err
 	}
 	leaveConsole()
 	introduce()
@@ -146,6 +142,7 @@ func (p place) tell(err error) {
 			command.Run()
 		}
 	}
+	return err
 }
 
 // plainly returns a command that shows an error on a Linux desktop with a GTK that is too old for mygo, or nil if there is
@@ -195,8 +192,6 @@ func (w *window) show() error {
 	}
 }
 
-func (w *window) url() string { return fmt.Sprintf("http://127.0.0.1:%d/", w.port) }
-
 func (w *window) open() *mygo.Window {
 	// A window that is larger than the screen has its title bar out of reach.
 	screen := mygo.Screen.PrimaryDisplay().WorkArea
@@ -224,9 +219,11 @@ func (w *window) open() *mygo.Window {
 	mygo.App.OnSecondInstance(func([]string, string) {
 		go func() {
 			// The planner behind a borrowed page may have stopped. Starting afresh brings one of its own.
-			if w.borrowed && running(w.port) == "" {
-				mygo.App.Relaunch()
-				return
+			if w.borrowed {
+				if port, _ := findPlanner(w.dir, []int{w.port}); port != w.port {
+					mygo.App.Relaunch()
+					return
+				}
 			}
 			win.Restore()
 			win.Focus()
@@ -238,21 +235,18 @@ func (w *window) open() *mygo.Window {
 // fill puts the page in the window, once there is one.
 func (w *window) fill(win *mygo.Window) error {
 	if w.start != nil {
-		if w.slow {
-			win.Page().LoadHTML(waiting, "")
-		}
-		if err := w.start(); err != nil {
+		if err := w.start(func() { win.Page().LoadHTML(waiting, "") }); err != nil {
 			explain(win, err)
 			return err
 		}
 	}
-	return win.Page().LoadURL(w.url())
+	return win.Page().LoadURL(address(w.port))
 }
 
 // remedy says in the user's words what went wrong and what to do about it.
 func remedy(err error) (message, detail string) {
 	var early *tooSoon
-	var taken *portTaken
+	var none *noPort
 	var other *otherSemester
 	var no *noCourses
 	switch {
@@ -260,12 +254,18 @@ func remedy(err error) (message, detail string) {
 		return "無法下載課程資料", fmt.Sprintf("為了不給學校網站太多負擔，%s 之後才能再試。請到時候重新開啟。", early.until.Local().Format("15:04"))
 	case errors.As(err, &no):
 		return "無法下載課程資料", fmt.Sprintf("請確認網路連線，過 10 分鐘再重新開啟。\n\n%v", no.err)
-	case errors.As(err, &taken):
-		return fmt.Sprintf("連接埠 %d 已被其他程式使用", taken.port),
-			fmt.Sprintf("請關閉那個程式再重新開啟，或在終端機用 -port 換一個，例如 course-query -port 9000。\n\n%v", taken.err)
+	case errors.As(err, &none):
+		message = "連接埠都被其他程式佔用"
+		if len(none.tried) == 1 {
+			message = fmt.Sprintf("連接埠 %d 已被其他程式使用", none.tried[0])
+		}
+		return message,
+			fmt.Sprintf("請關閉佔用的程式再重新開啟，或在終端機用 -port 換一個連接埠，例如 course-query -port 9000。\n\n%v", none.err)
 	case errors.As(err, &other):
 		return fmt.Sprintf("%s 學期的課程查詢已經在執行", other.semester),
-			fmt.Sprintf("請先關閉它，或用 -port 換一個連接埠，就能同時開啟兩個學期，例如 course-query -semester %s -port 9000。", other.wanted)
+			fmt.Sprintf("同一時間只能開啟一個學期。請先關閉它，再開啟 %s 學期。", other.wanted)
+	case errors.Is(err, errSilent):
+		return "課程查詢已經在執行，但沒有回應", "它可能還在下載課程資料。請稍等一下再重新開啟。"
 	}
 	return "無法開啟課程查詢", err.Error()
 }
@@ -276,7 +276,7 @@ func (w *window) menu() *mygo.Menu {
 		{Label: "檔案", Submenu: []*mygo.MenuItem{
 			{Label: "用瀏覽器開啟", Accelerator: "CmdOrCtrl+Shift+O", Click: func(*mygo.MenuItem, *mygo.Window) {
 				go func() {
-					if err := mygo.Shell.OpenExternal(w.url()); err != nil {
+					if err := mygo.Shell.OpenExternal(address(w.port)); err != nil {
 						log.Printf("Could not open the browser: %v", err)
 					}
 				}()

@@ -115,22 +115,43 @@ explorer.exe $shortcut
 Start-Sleep 4
 if (@(Planner).Count -ne 1) { Fail "$(@(Planner).Count) planners" }
 
+Say 'Opening it right after closing it gives a new one'
+$old = (Planner).Id
+$null = (Planner).CloseMainWindow()
+explorer.exe $shortcut
+$null = Wait-For 30 'no new window' { @(Planner).Count -eq 1 -and (Planner).Id -ne $old -and (& $window) -and (& $answers) }
+Start-Sleep 2
+if (-not (Planner)) { Fail 'the new one has ended' }
+
 Say 'Closing the window stops it'
 $null = (Planner).CloseMainWindow()
 $null = Wait-For 15 'still running after its window was closed' { -not (Planner) }
 $saved = "$env:APPDATA\course-query\plan-1152.json"
 if (-not (Select-String -Quiet CS1000301 $saved)) { Fail 'the timetable was not saved' }
 
-Say 'A port in use is explained'
-$other = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 8765)
-$other.Start()
+Say 'Another port is used if the usual one is taken'
+function Occupy($port) { $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port); $l.Start(); $l }
+$others = @(Occupy 8765)
+explorer.exe $shortcut
+$null = Wait-For 30 'the planner is not on the next port' { (Invoke-RestMethod http://127.0.0.1:8766/api/status -TimeoutSec 3).semester -eq '1152' }
+$null = Wait-For 30 'no window on the next port' $window
+if ((Get-Content "$env:APPDATA\course-query\running.lock") -ne '8766') { Fail 'the lock does not have the port' }
+& $exe status
+if ($LASTEXITCODE) { Fail 'the commands do not find the port' }
+& $exe -port 9000
+if (@(Planner).Count -ne 1) { Fail "$(@(Planner).Count) planners, on different ports" }
+$null = (Planner).CloseMainWindow()
+$null = Wait-For 15 'still running after its window was closed' { -not (Planner) }
+
+Say 'It explains that no port is free'
+$others += 8766, 8767, 18765, 28765 | ForEach-Object { Occupy $_ }
 explorer.exe $shortcut
 $null = Wait-For 30 'no dialog' $window
 Start-Sleep 2
 $null = Shoot 'windows-port'
 $null = (Planner).CloseMainWindow()
 $null = Wait-For 15 'the dialog did not close' { -not (Planner) }
-$other.Stop()
+$others | ForEach-Object { $_.Stop() }
 
 Say 'Uninstalling'
 Start-Process "$folder\Uninstall.exe" /S -Wait

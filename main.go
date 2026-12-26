@@ -37,7 +37,7 @@ var version = "development"
 
 func main() {
 	semester := flag.String("semester", "", "such as 1152; the latest one if left out")
-	port := flag.Int("port", usualPort, "port of the local page")
+	port := flag.Int("port", ports[0], "port of the local page")
 	open := flag.Bool("open", true, "show the planner")
 	browser := flag.Bool("browser", false, "use the browser instead of a window")
 	gpu := flag.String("gpu", "auto", "on, off or auto: whether the window draws on the graphics card on Linux")
@@ -50,6 +50,13 @@ func main() {
 		fmt.Println("course-query", version)
 		return
 	}
+	// A port that the user picked is the only one; otherwise there are others to fall back on.
+	candidates := ports
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "port" {
+			candidates = []int{*port}
+		}
+	})
 	if flag.NArg() > 0 {
 		// The running planner already has its semester, so only the port matters here.
 		flag.Visit(func(f *flag.Flag) {
@@ -58,31 +65,29 @@ func main() {
 				os.Exit(2)
 			}
 		})
+		if dir, err := ownDir(); err == nil && len(candidates) > 1 {
+			if found, now := findPlanner(dir, candidates); now != nil {
+				*port = found
+			}
+		}
 		os.Exit(runCommand(*port, flag.Args(), os.Stdin, os.Stdout, os.Stderr))
 	}
 	if !slices.Contains([]string{"auto", "on", "off"}, *gpu) {
 		log.Printf("%q does not go with -gpu; use on, off or auto", *gpu)
 		os.Exit(2)
 	}
-	// Reading the courses and finding WebKitGTK each take a while, so they go side by side.
-	var s *store
 	var err error
-	read := make(chan struct{})
-	go func() {
-		defer close(read)
-		s, err = newStore(*semester)
-	}()
-	where := nowhere
-	if *open && !*download {
-		where = placeFor(*browser, *gpu)
-	}
-	<-read
-	if err == nil && *download {
-		err = s.export("courses.js")
-	} else if err == nil {
-		err = serve(s, *port, where)
+	if *download {
+		var s *store
+		if s, err = newStore(*semester); err == nil {
+			err = s.export("courses.js")
+		}
 	} else {
-		where.tell(err)
+		where := nowhere
+		if *open {
+			where = placeFor(*browser, *gpu)
+		}
+		err = start(*semester, candidates, where)
 	}
 	if err != nil {
 		log.Fatal(err)
@@ -120,6 +125,12 @@ type store struct {
 	book gradeBook // past grades from myNTUST
 }
 
+// ownDir is where the user's own work is kept. It does not belong in a cache that may be cleared.
+func ownDir() (string, error) {
+	config, err := os.UserConfigDir()
+	return filepath.Join(config, "course-query"), err
+}
+
 func newStore(semester string) (*store, error) {
 	dir, err := os.UserCacheDir()
 	if err != nil {
@@ -135,13 +146,12 @@ func newStore(semester string) (*store, error) {
 	} else if !semesterForm(name) {
 		return nil, fmt.Errorf("%q is not a semester; use a form such as 1151, 1152 or 114H", name)
 	}
-	// Timetables are the user's own work, so they do not belong in a cache that may be cleared.
-	config, err := os.UserConfigDir()
+	own, err := ownDir()
 	if err != nil {
 		return nil, err
 	}
 	s := &store{semester: semester, path: filepath.Join(dir, name+".json"), throttle: loadThrottle(dir),
-		plans: planFiles{dir: filepath.Join(config, "course-query")}}
+		plans: planFiles{dir: own}}
 	s.book.load(s.gradesPath())
 	if b, err := os.ReadFile(s.path); err == nil {
 		c := new(Catalog)
@@ -207,26 +217,14 @@ const (
 	inWindow
 )
 
-const usualPort = 8765
-
-// portTaken says that another program has the port.
-type portTaken struct {
-	port int
-	err  error
-}
-
-func (e *portTaken) Error() string {
-	return fmt.Sprintf("%v\nIs it already running? Otherwise pick another port with -port", e.err)
-}
-
-// otherSemester says that the planner on the port has other courses than the user asked for.
+// otherSemester says that the planner that is running has other courses than the user asked for.
 type otherSemester struct {
 	semester, wanted string
 	port             int
 }
 
 func (e *otherSemester) Error() string {
-	return fmt.Sprintf("a planner for semester %s is already running on port %d; pick another port with -port", e.semester, e.port)
+	return fmt.Sprintf("course-query is already running at %s with semester %s\nStop that one first to open %s", address(e.port), e.semester, e.wanted)
 }
 
 // noCourses says that the first download failed, without which there is nothing to show.
@@ -235,80 +233,98 @@ type noCourses struct{ err error }
 func (e *noCourses) Error() string { return e.err.Error() }
 func (e *noCourses) Unwrap() error { return e.err }
 
-// take takes the port, which also keeps a second planner from starting: only one program can have it, and the system
-// frees it however that program ends. The listener is nil if a planner that has the right courses is there already.
-// Asking who has the port comes after trying, because Windows needs two seconds to say that nobody does.
-func take(port int, wanted string, where place) (net.Listener, error) {
-	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-	if err == nil {
-		return listener, nil
-	}
-	semester := ""
-	if where != nowhere {
-		semester = running(port)
-	}
-	if semester == "" {
-		return nil, &portTaken{port, err}
-	}
-	if wanted != "" && wanted != semester {
-		return nil, &otherSemester{semester, wanted, port}
-	}
-	return nil, nil
-}
-
-func serve(s *store, port int, where place) error {
-	listener, err := take(port, s.semester, where)
+// start runs the planner, or shows the page of the one that is already running.
+func start(semester string, candidates []int, where place) error {
+	dir, err := ownDir()
 	if err != nil {
-		where.tell(err)
-		return err
+		return where.tell(err)
 	}
-	w := &window{port: port, borrowed: listener == nil}
-	if where == inWindow && !w.claim() {
-		if listener != nil {
-			listener.Close()
+	w := &window{dir: dir}
+	answers := person(os.Stdin)
+	if where == inWindow {
+		answers = nil // a dialog says what is wrong, even if there is a terminal as well
+		if semester != "" {
+			if port, now := findPlanner(dir, candidates); now != nil && now.Semester != semester {
+				return where.tell(&otherSemester{now.Semester, semester, port})
+			}
 		}
-		log.Print("The window is already open")
-		return nil
-	}
-	if w.borrowed {
-		log.Printf("A planner is already running. Showing %s", w.url())
-		if where == inBrowser {
-			openBrowser(w.url())
+		// This comes before the lock on the files. The other way round, of two starts at once each could get one of them.
+		if !w.claim() {
+			log.Print("The window is already open")
 			return nil
 		}
-		leaveConsole()
-		return w.show()
 	}
+	lock, port, now, err := alone(dir, candidates, answers)
+	if err != nil {
+		return where.tell(err)
+	}
+	if now != nil && semester != "" && semester != now.Semester {
+		return where.tell(&otherSemester{now.Semester, semester, port})
+	}
+	if now != nil {
+		log.Printf("Course-query is already running at %s with semester %s", address(port), now.Semester)
+		switch where {
+		case inBrowser:
+			openBrowser(address(port))
+		case inWindow:
+			w.port, w.borrowed = port, true
+			leaveConsole()
+			return w.show()
+		}
+		return nil
+	}
+	defer lock.Close()
 
+	// Nothing may be read before the lock is taken. The window opens meanwhile.
+	read := sync.OnceValues(func() (*store, error) { return newStore(semester) })
+	go read()
+	listener, port, err := claim(candidates, answers)
+	if err != nil {
+		return where.tell(err)
+	}
+	if err := notePort(lock, port); err != nil {
+		return where.tell(fmt.Errorf("cannot note the port: %w", err))
+	}
+	w.port = port
+	return serve(read, listener, w, where)
+}
+
+func serve(read func() (*store, error), listener net.Listener, w *window, where place) error {
 	// Every open page keeps a connection, which has to end for the server to stop.
 	life, end := context.WithCancel(context.Background())
 	defer end()
-	server := &http.Server{Handler: s.handler(), BaseContext: func(net.Listener) context.Context { return life }}
-	start := func() error {
+	server := &http.Server{BaseContext: func(net.Listener) context.Context { return life }}
+	// waiting is called if there are no courses yet, before they are downloaded.
+	prepare := func(waiting func()) error {
+		s, err := read()
+		if err != nil {
+			return err
+		}
 		if s.current.Load() == nil {
+			waiting()
 			log.Print("Downloading the courses for the first time. This takes about 20 seconds...")
 			if _, err := s.refresh(); err != nil {
 				return &noCourses{err}
 			}
 		}
+		server.Handler = s.handler()
 		return nil
 	}
+	url := address(w.port)
 	if where != inWindow {
-		if err := start(); err != nil {
-			where.tell(err)
-			return err
+		if err := prepare(func() {}); err != nil {
+			return where.tell(err)
 		}
-		log.Printf("Open %s  (Ctrl+C to stop)", w.url())
+		log.Printf("Open %s  (Ctrl+C to stop)", url)
 		if where == inBrowser {
-			openBrowser(w.url())
+			openBrowser(url)
 		}
 		return server.Serve(listener)
 	}
 
-	log.Printf("Serving %s until the window is closed", w.url())
-	w.slow = s.current.Load() == nil
-	w.start = func() error {
-		if err := start(); err != nil {
+	log.Printf("Serving %s until the window is closed", url)
+	w.start = func(waiting func()) error {
+		if err := prepare(waiting); err != nil {
 			return err
 		}
 		go func() {
@@ -319,27 +335,12 @@ func serve(s *store, port int, where place) error {
 		return nil
 	}
 	leaveConsole()
-	err = w.show()
+	err := w.show()
 	// What the page sent last, such as a comment, is still saved.
 	end()
 	last, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	return errors.Join(err, server.Shutdown(last))
-}
-
-// running returns the semester of the planner that answers on this port, or "" if there is none.
-func running(port int) string {
-	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
-	reply, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/api/status", port))
-	if err != nil {
-		return ""
-	}
-	defer reply.Body.Close()
-	var now status
-	if json.NewDecoder(reply.Body).Decode(&now) != nil || !semesterForm(now.Semester) {
-		return ""
-	}
-	return now.Semester
 }
 
 func openBrowser(url string) {

@@ -61,19 +61,44 @@ say "Opening it again brings up the same window"
 course-query
 [ "$(planner | wc -l)" = 1 ] || fail "two planners"
 
+say "Opening it right after closing it gives a new one"
+old=$(planner)
+xdotool windowclose "$(window | tail -1)"
+gtk-launch course-query
+fresh() { [ "$(planner | wc -l)" = 1 ] && [ "$(planner)" != "$old" ] && window; }
+until_ 200 fresh || fail "no new window"
+until_ 100 curl -fs "$status" || fail "the new planner does not answer"
+sleep 2
+planner >/dev/null || fail "the new one has ended"
+
 say "Closing the window stops it"
 xdotool windowclose "$(window | tail -1)"
 until_ 100 gone planner || fail "still running after its window was closed"
 grep -q CS1000301 ~/.config/course-query/plan-1152.json || fail "the timetable was not saved"
 
-say "A port in use is explained"
-python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 & server=$!
+say "Another port is used if the usual one is taken"
+servers=()
+occupy() { python3 -m http.server "$1" --bind 127.0.0.1 >/dev/null 2>&1 & servers+=($!); }
+occupy 8765
+sleep 1
+gtk-launch course-query
+until_ 200 curl -fs "${status/8765/8766}" || fail "the planner is not on the next port"
+until_ 200 window || fail "no window on the next port"
+[ "$(cat ~/.config/course-query/running.lock)" = 8766 ] || fail "the lock does not have the port"
+course-query status
+course-query -port 9000
+[ "$(planner | wc -l)" = 1 ] || fail "two planners, on different ports"
+xdotool windowclose "$(window | tail -1)"
+until_ 100 gone planner || fail "still running after its window was closed"
+
+say "It explains that no port is free"
+for port in 8766 8767 18765 28765; do occupy $port; done
 sleep 1
 gtk-launch course-query
 until_ 100 xdotool search --onlyvisible --name 臺科大課程查詢 || fail "no dialog"
 sleep 1
 import -window root "$shots/linux-port.png"
-kill $server; pkill -x course-query; until_ 50 gone planner
+kill "${servers[@]}"; pkill -x course-query; until_ 50 gone planner
 
 say "Installing the archive for one user, without root"
 sudo apt-get remove -y course-query >/dev/null
