@@ -29,6 +29,8 @@ Options:
   -port 9000        port of the local page (8765)
   -browser          use the browser instead of a window
   -open=false       open neither, and run until stopped
+  -gpu on|off       on Linux, draw the window on the graphics card or not; by default it does
+                    unless the driver is known to fail
   -download         write courses.js to the current folder and stop
   -version          print the version and stop
 

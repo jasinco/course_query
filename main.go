@@ -23,6 +23,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -39,6 +40,7 @@ func main() {
 	port := flag.Int("port", usualPort, "port of the local page")
 	open := flag.Bool("open", true, "show the planner")
 	browser := flag.Bool("browser", false, "use the browser instead of a window")
+	gpu := flag.String("gpu", "auto", "on, off or auto: whether the window draws on the graphics card on Linux")
 	download := flag.Bool("download", false, "write courses.js to the current folder and stop")
 	about := flag.Bool("version", false, "print the version and stop")
 	flag.Usage = func() { fmt.Fprint(flag.CommandLine.Output(), help) }
@@ -58,6 +60,10 @@ func main() {
 		})
 		os.Exit(runCommand(*port, flag.Args(), os.Stdin, os.Stdout, os.Stderr))
 	}
+	if !slices.Contains([]string{"auto", "on", "off"}, *gpu) {
+		log.Printf("%q does not go with -gpu; use on, off or auto", *gpu)
+		os.Exit(2)
+	}
 	s, err := newStore(*semester)
 	if err == nil && *download {
 		err = s.export("courses.js")
@@ -70,6 +76,8 @@ func main() {
 			if why := noWindow(); why != "" {
 				log.Printf("%s, so the page opens in the browser", why)
 				where = inBrowser
+			} else if runtime.GOOS == "linux" && (*gpu == "on" || *gpu == "auto" && cardWorks("/", os.Getenv)) {
+				useCard()
 			}
 		}
 		err = serve(s, *port, where)

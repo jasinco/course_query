@@ -54,14 +54,22 @@ func noWindow() string {
 	return ""
 }
 
-// smoothOn reports whether WebKitGTK can be trusted to draw on the graphics card of the computer whose files are under
-// root. With NVIDIA's driver its window can stay blank. What the user has set for GTK comes first.
-func smoothOn(root string, getenv func(string) string) bool {
-	// A planner that was started again by another one finds the renderer that the first has set.
-	if gsk := getenv("GSK_RENDERER"); gsk != "" && gsk != "vulkan" {
-		return false
+// useCard lets WebKitGTK draw on the graphics card. By default mygo keeps it off, and a large window then shows only 12
+// to 19 frames a second. macOS and Windows always use the card. It has to run before show.
+func useCard() {
+	mygo.App.SetDMABUFRenderer(mygo.DMABUFRendererOn)
+	// mygo turns off OpenGL, which WebKitGTK needs, unless a renderer is named. This is the one it would take.
+	if os.Getenv("GSK_RENDERER") == "" {
+		os.Setenv("GSK_RENDERER", "vulkan")
 	}
-	if getenv("GDK_DISABLE") != "" || getenv("GDK_DEBUG") != "" || getenv("WAYLAND_DISPLAY") == "" {
+}
+
+// cardWorks reports whether WebKitGTK can be trusted with the graphics card of the computer whose files are under root.
+// With NVIDIA's own driver, and in virtual machines, its window can stay blank or not open at all. What the user has set
+// for GTK comes first.
+func cardWorks(root string, getenv func(string) string) bool {
+	// A planner that was started again by another one finds the renderer that the first has set.
+	if gsk := getenv("GSK_RENDERER"); gsk != "" && gsk != "vulkan" || getenv("GDK_DISABLE") != "" || getenv("GDK_DEBUG") != "" {
 		return false
 	}
 	if _, err := os.Stat(filepath.Join(root, "sys/module/nvidia")); err == nil {
@@ -70,7 +78,7 @@ func smoothOn(root string, getenv func(string) string) bool {
 	cards, _ := filepath.Glob(filepath.Join(root, "sys/class/drm/renderD*/device/driver"))
 	for _, card := range cards {
 		driver, err := os.Readlink(card)
-		if err != nil || !slices.Contains([]string{"i915", "xe", "amdgpu", "radeon"}, filepath.Base(driver)) {
+		if err != nil || slices.Contains([]string{"nvidia", "virtio-pci", "virtio_gpu", "vmwgfx", "vboxvideo", "vgem", "vkms"}, filepath.Base(driver)) {
 			return false
 		}
 	}
@@ -94,12 +102,6 @@ func (w *window) show() error {
 	mygo.App.SetVersion(version)
 	mygo.App.SetLanguages("zh-Hant")
 	mygo.App.SetMenu(w.menu())
-	if runtime.GOOS == "linux" && smoothOn("/", os.Getenv) {
-		// By default mygo keeps WebKitGTK off the graphics card, and a large window then shows about 12 frames a
-		// second. A renderer that is named here, even mygo's own choice, keeps OpenGL on, which WebKitGTK needs.
-		mygo.App.SetDMABUFRenderer(mygo.DMABUFRendererAuto)
-		os.Setenv("GSK_RENDERER", "vulkan")
-	}
 	failed := make(chan error, 1)
 	mygo.App.WhenReady(func() {
 		win := w.open()

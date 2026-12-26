@@ -102,21 +102,21 @@ func TestDrawingOnTheGraphicsCard(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("only Linux has a choice")
 	}
-	wayland := map[string]string{"WAYLAND_DISPLAY": "wayland-1"}
 	for name, c := range map[string]struct {
 		drivers []string
 		nvidia  bool
 		env     map[string]string
 		want    bool
 	}{
-		"Intel":             {[]string{"i915"}, false, wayland, true},
-		"AMD and Intel":     {[]string{"amdgpu", "xe"}, false, wayland, true},
-		"NVIDIA beside it":  {[]string{"i915"}, true, wayland, false},
-		"a virtual machine": {[]string{"virtio-pci"}, false, wayland, false},
-		"no card":           {nil, false, wayland, false},
-		"X11":               {[]string{"i915"}, false, nil, false},
-		"started again":     {[]string{"i915"}, false, map[string]string{"WAYLAND_DISPLAY": "wayland-1", "GSK_RENDERER": "vulkan"}, true},
-		"the user's choice": {[]string{"i915"}, false, map[string]string{"WAYLAND_DISPLAY": "wayland-1", "GSK_RENDERER": "cairo"}, false},
+		"Intel":             {[]string{"i915"}, false, nil, true},
+		"AMD and Intel":     {[]string{"amdgpu", "xe"}, false, nil, true},
+		"another card":      {[]string{"nouveau"}, false, nil, true},
+		"NVIDIA":            {[]string{"nvidia"}, true, nil, false},
+		"NVIDIA beside it":  {[]string{"i915"}, true, nil, false},
+		"a virtual machine": {[]string{"virtio-pci"}, false, nil, false},
+		"no card":           {nil, false, nil, false},
+		"started again":     {[]string{"i915"}, false, map[string]string{"GSK_RENDERER": "vulkan"}, true},
+		"the user's choice": {[]string{"i915"}, false, map[string]string{"GSK_RENDERER": "cairo"}, false},
 	} {
 		root := t.TempDir()
 		for i, driver := range c.drivers {
@@ -130,7 +130,7 @@ func TestDrawingOnTheGraphicsCard(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if got := smoothOn(root, func(name string) string { return c.env[name] }); got != c.want {
+		if got := cardWorks(root, func(name string) string { return c.env[name] }); got != c.want {
 			t.Errorf("%s: got %v", name, got)
 		}
 	}
