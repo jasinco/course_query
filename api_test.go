@@ -149,12 +149,14 @@ func TestSearch(t *testing.T) {
 	for query, want := range map[string]float64{
 		"": 4, "q=台灣a": 2, "q=m4+b": 1, "q=PBL": 0, "tag=PBL": 1, "dim=any": 1, "level=gr": 1, "seats=true": 3,
 		"slots=M4": 3, "slots=M4,W1&within=true": 1, "slots=m3,m4&within=true": 2, "fit=true": 2, "credit=0": 1, "limit=1": 4, "offset=99": 4,
+		"q=/^cs1/": 2, "q=/^CS1|^TCG/": 3, "q=台灣a+/301$/": 1, "q=/301$/+/^cs/": 2, "q=/臺灣Ａ/": 2, "q=/^\\D%2B$/+cs1": 2, "q=/^1000/": 0,
+		"q=/^cs1": 0, "q=//": 0, "q=/m4/": 0,
 	} {
 		if code, answer := request(s, "GET", "/api/courses?"+query, ""); code != 200 || answer["total"] != want {
 			t.Errorf("%q: status %d, total %v, want %v", query, code, answer["total"], want)
 		}
 	}
-	for _, query := range []string{"slot=M4", "slots=X1", "level=phd", "credit=x", "tag=no", "seats=1", "limit=999", "q=a&q=b", "dept=ZZ"} {
+	for _, query := range []string{"slot=M4", "slots=X1", "level=phd", "credit=x", "tag=no", "seats=1", "limit=999", "q=a&q=b", "dept=ZZ", "q=/(/", "q=/a(?!b)/", "q=/%2B/"} {
 		if code, _ := request(s, "GET", "/api/courses?"+query, ""); code != 400 {
 			t.Errorf("%q: status %d, want 400", query, code)
 		}

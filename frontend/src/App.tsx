@@ -1,4 +1,4 @@
-import {createEffect, onSettled, Show} from 'solid-js';
+import {createEffect, flush, onSettled, Show} from 'solid-js';
 import {Board} from './components/Board';
 import {Details} from './components/Details';
 import {Find, Mark, Top} from './components/Find';
@@ -60,7 +60,11 @@ function Planner() {
       if (e.key !== '/' || /INPUT|TEXTAREA/.test((e.target as Element).tagName) || document.querySelector('dialog[open],:popover-open')) return;
       e.preventDefault();
       setView('find');
-      requestAnimationFrame(() => { const q = document.getElementById('q') as HTMLInputElement; q.focus(); q.select(); });
+      flush();
+      // At once, because the next key may be a / as well.
+      const q = document.getElementById('q') as HTMLInputElement;
+      q.focus();
+      q.select();
     }, {signal});
     return () => listeners.abort();
   });

@@ -33,7 +33,7 @@ Options:
 
 Commands:
   status                       semester, age of the numbers, version of the timetable
-  search [WORDS] [filters]     find courses by name, code, teacher or notes
+  search [WORDS] [filters]     find courses by name, code, teacher or notes; '/^AB|CD/' is a regular expression
   show CODE...                 everything about a course
   plan                         the timetable, its credits, clashes and backups
   plan add CODE...             add courses

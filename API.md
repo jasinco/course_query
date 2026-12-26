@@ -109,7 +109,7 @@ All parameters are optional and combine with AND. An unknown parameter or value 
 
 | Parameter | Values |
 |---|---|
-| `q` | Words to find in the name, code, teacher, department or notes. All must match. A period such as `w3` also works |
+| `q` | Words to find in the name, code, teacher, department or notes. All must match. A period such as `w3` also works, and so does a [regular expression](#regular-expressions) between slashes |
 | `level` | `ug` or `gr` |
 | `dept` | First two characters of the code, such as `CS` |
 | `dim` | `A` to `F`, or `any` for every general education course |
@@ -134,6 +134,17 @@ curl -sG http://127.0.0.1:8765/api/courses --data-urlencode 'q=線性代數'
 
 The answer is `{"semester", "asof", "total", "offset", "courses": [...]}`. `total` counts every match, not only this page.
 
+### Regular expressions
+
+In `q`, text between slashes is a regular expression, such as `/^資料|結構/`. It may contain spaces, and it can stand beside ordinary words: `/^資料|結構/ w3`. Everything else is plain text, so `建築設計(二)` needs no escaping.
+
+- It is tried on the name, the code, the teacher, and the department with the notes, each on its own. `^` and `$` are the start and end of one of these.
+- Case is ignored, 臺 is the same as 台, and full-width letters are the same as half-width ones. A full-width sign such as `（` stands for itself, so `/設計（二）$/` finds `設計(二)`.
+- The syntax is [RE2](https://github.com/google/re2/wiki/Syntax), which has no `(?=`, `(?!` or `\1`. A mistake in it is answered with 400.
+
+```sh
+curl -sG http://127.0.0.1:8765/api/courses --data-urlencode 'q=/^資料|結構/'
+```
 
 ## Timetable: `GET /api/plan`
 

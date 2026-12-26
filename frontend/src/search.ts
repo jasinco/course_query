@@ -87,14 +87,49 @@ export const [classList, setClassList] = createSignal<ClassList | null>(null);
 export const classKey = createMemo(() => LIVE && filters.year && filters.level !== 'gr' && CLASSES.includes(filters.dept) ? `${filters.dept}/${filters.year}` : '');
 export const activeClass = createMemo(() => { const list = classList(); return list && list.key === classKey() ? list : null; });
 
+/** One part of a search: text that is already folded, or a regular expression. */
+type Word = string | RegExp;
+/** Someone's regular expression, for folded text. Lowering its case would turn \D into \d, so it ignores case instead. A
+    full-width sign such as （ stands for itself, not for the operator that it is folded to. */
+const pattern = (s: string) => new RegExp([...s].map(c => {
+  const n = c.normalize('NFKC').replace('臺', '台');
+  return n === c ? c : n.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+}).join('').replace(/\\([ -/:-@[-`{-~])/g, (_, sign) => `\\x${sign.charCodeAt(0).toString(16)}`), 'iu'); // \- alone is an error in this mode
+/** What the server's regular expressions cannot do. (?! would mislead here too, because each text of a course is tried on its own. */
+const UNKNOWN = /\(\?<?[=!]|\\[1-9k]/;
+/** Splits what was searched for. words is null if it cannot be used, and wrong says why. search.go does the same. */
+const wanted = createMemo((): {words: Word[] | null; wrong: string} => {
+  const words: Word[] = [];
+  let rest = filters.q.trim(), wrong = '';
+  while (rest) {
+    // A regular expression between slashes, which may have spaces in it, or else everything up to a space.
+    const [all, source] = /^(?:\/(.+?)\/|\S+)(?:\s+|$)/.exec(rest)!;
+    rest = rest.slice(all.length);
+    if (!source) {
+      words.push(...fold(all).split(' ').filter(Boolean));
+      if (all[0] === '/') wrong = '正規表示式的前後都要有 /，例如 /^資料|結構/。';
+      continue;
+    }
+    if (UNKNOWN.test(source.replace(/\\[^1-9k]/g, ''))) return {words: null, wrong: `/${source}/ 用了這裡不支援的寫法，例如 (?=、(?! 或 \\1。`};
+    try {
+      words.push(pattern(source));
+    } catch {
+      return {words: null, wrong: `/${source}/ 不是正確的正規表示式。請檢查括號有沒有成對；要找符號本身，就在前面加 \\，例如 \\(。`};
+    }
+  }
+  return {words, wrong};
+});
+/** What to change in the search box, for when nothing is found. */
+export const wrong = () => wanted().wrong;
+
 const SLOT = /^[mtwrfsu](10|[0-9a-d])$/;
 /** How well a course fits the words, 0 being best: by name, code, teacher, or department and notes. -1 is no match. */
-function rank(c: Course, words: string[]) {
+function rank(c: Course, words: Word[]) {
   let worst = 0;
   for (const w of words) {
-    let i = c.keys.findIndex(k => k.includes(w));
+    let i = c.keys.findIndex(k => typeof w === 'string' ? k.includes(w) : w.test(k));
     if (i < 0) {
-      if (!SLOT.test(w) || !c.slots.includes(w.toUpperCase())) return -1;
+      if (typeof w !== 'string' || !SLOT.test(w) || !c.slots.includes(w.toUpperCase())) return -1;
       i = 0;
     }
     worst = Math.max(worst, i);
@@ -107,9 +142,10 @@ const ORDER: Record<string, (a: Course, b: Course) => number> = {
 /** The server's GET /api/courses gives the same courses in the same order, but takes only one dimension. */
 function search(level: string): Course[] {
   const {dept, dim, req, own, seats, open, within} = filters, tags = [...filters.tags], slots = new Set(filters.slots);
-  const listed = activeClass()?.codes, words = fold(filters.q).split(' ').filter(Boolean), by = ORDER[filters.sort];
+  const listed = activeClass()?.codes, {words} = wanted(), by = ORDER[filters.sort];
   const fit = filters.fit && !free(), mine = new Set(fit ? planned().flatMap(c => c.slots) : []);
   const hits: [number, Course][] = [];
+  if (!words) return [];
   for (const c of catalog().courses) {
     if (listed ? !listed.has(c.code) || own && c.dept !== dept : level && c.level !== level || dept && c.dept !== dept) continue;
     if (dim && !inDim(c, dim)) continue;

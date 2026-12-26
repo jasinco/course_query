@@ -193,10 +193,10 @@ async function watch() {
 /** Keeps the page in step with the server while it is open. */
 export function connect() {
   if (!LIVE) return;
-  pullIfOld();
+  // The timetable first: a download takes about 20 seconds, and nothing else is read meanwhile.
+  watch().then(pullIfOld);
   setInterval(pullIfOld, 60e3);
   document.addEventListener('visibilitychange', pullIfOld);
-  watch();
   setInterval(watch, 3000);
   document.addEventListener('visibilitychange', watch);
   loadGrades().catch(console.warn);

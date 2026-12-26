@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,16 +20,74 @@ func (c *Catalog) find(code string) *Course {
 
 // fold gives both sides of a text match the same width, case and 臺/台 spelling. frontend/src/catalog.ts does the same.
 func fold(s string) string {
-	s = strings.Map(func(r rune) rune {
-		switch {
-		case r >= '！' && r <= '～':
-			return r - '！' + '!'
-		case r == '臺':
-			return '台'
+	return strings.Join(strings.Fields(strings.ToLower(strings.Map(narrow, s))), " ")
+}
+
+func narrow(r rune) rune {
+	switch {
+	case r >= '！' && r <= '～':
+		return r - '！' + '!'
+	case r == '臺':
+		return '台'
+	}
+	return r
+}
+
+// word is one part of a search: text that is already folded, or a regular expression.
+type word struct {
+	text    string
+	pattern *regexp.Regexp
+}
+
+func (w word) in(key string) bool {
+	if w.pattern != nil {
+		return w.pattern.MatchString(key)
+	}
+	return strings.Contains(key, w.text)
+}
+
+// nextWord takes a regular expression between slashes, which may have spaces in it, or else everything up to a space.
+var nextWord = regexp.MustCompile(`^(?:/(.+?)/|[^\s\p{Z}]+)(?:[\s\p{Z}]+|$)`)
+
+// readWords splits what was searched for. frontend/src/search.ts does the same.
+func readWords(s string) ([]word, error) {
+	var words []word
+	for s = strings.TrimSpace(s); s != ""; {
+		m := nextWord.FindStringSubmatch(s)
+		if m == nil {
+			return nil, fmt.Errorf("cannot be read")
 		}
-		return r
-	}, s)
-	return strings.Join(strings.Fields(strings.ToLower(s)), " ")
+		s = s[len(m[0]):]
+		if m[1] == "" {
+			for _, text := range strings.Fields(fold(m[0])) {
+				words = append(words, word{text: text})
+			}
+			continue
+		}
+		pattern, err := readPattern(m[1])
+		if err != nil {
+			return nil, fmt.Errorf("/%s/ is not a regular expression that works here: %w", m[1], err)
+		}
+		words = append(words, word{pattern: pattern})
+	}
+	return words, nil
+}
+
+// readPattern compiles a regular expression for folded text. Lowering its case would turn \D into \d, so it ignores
+// case instead. A full-width sign such as （ stands for itself, not for the operator that it is folded to.
+func readPattern(s string) (*regexp.Regexp, error) {
+	var b strings.Builder
+	for _, r := range s {
+		if n := narrow(r); n != r {
+			b.WriteString(regexp.QuoteMeta(string(n)))
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	if _, err := regexp.Compile(b.String()); err != nil {
+		return nil, fmt.Errorf("%s", strings.TrimPrefix(err.Error(), "error parsing regexp: "))
+	}
+	return regexp.Compile("(?i)" + b.String())
 }
 
 // level follows NTUST course numbers: a third digit of 5 to 9 is graduate, except in EP, where it is a serial.
@@ -63,13 +122,13 @@ func (c *Course) first() int {
 
 // match reports how well a course fits the search words, 0 being best: by name, code, teacher, or department and
 // notes. A word can also be a period, such as w3.
-func (c *Course) match(words []string, dept string) (int, bool) {
+func (c *Course) match(words []word, dept string) (int, bool) {
 	keys := []string{fold(c.Name), fold(c.Code), fold(c.Teacher), fold(dept + " " + strings.Join(c.Note, " "))}
 	worst := 0
 	for _, w := range words {
-		i := slices.IndexFunc(keys, func(k string) bool { return strings.Contains(k, w) })
+		i := slices.IndexFunc(keys, w.in)
 		if i < 0 {
-			if !slices.Contains(c.Slots, strings.ToUpper(w)) {
+			if w.pattern != nil || !slices.Contains(c.Slots, strings.ToUpper(w.text)) {
 				return 0, false
 			}
 			i = 0
@@ -81,7 +140,7 @@ func (c *Course) match(words []string, dept string) (int, bool) {
 
 // query is a course search. Its zero value matches everything.
 type query struct {
-	words                    []string
+	words                    []word
 	level, dept, dim, req    string
 	credit                   *float64
 	tags, slots              []string
@@ -116,7 +175,7 @@ func readQuery(values url.Values, c *Catalog) (*query, error) {
 		}
 		switch name {
 		case "q":
-			q.words = strings.Fields(fold(v))
+			q.words, err = readWords(v)
 		case "level":
 			oneOf(&q.level, "ug", "gr")
 		case "dept":

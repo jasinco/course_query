@@ -3,7 +3,7 @@ import {LIVE, asOf, catalog, deptName, DIMS, fmt, semesterName, type Course} fro
 import {setDetail} from '../dialogs';
 import {sayAll} from '../periods';
 import {glaze, inPlan, rankOf, toggle} from '../plan';
-import {activeClass, anyFilter, classKey, countOf, elsewhere, filters, flipDim, free, hits, narrow, otherLevel, pickGroup, pickLevel, pickYear, resetFilters, setPointed, showMore, shown} from '../search';
+import {activeClass, anyFilter, classKey, countOf, elsewhere, filters, flipDim, free, hits, narrow, otherLevel, pickGroup, pickLevel, pickYear, resetFilters, setPointed, showMore, shown, wrong} from '../search';
 import {asking, className, grades, hour, pull, pulling} from '../server';
 import {Choose, type Choice} from './Choose';
 import {commenting} from './Comment';
@@ -25,7 +25,7 @@ function Search() {
   createEffect(() => filters.q, q => { if (box.value !== q) box.value = q; });
   return <form id="search" role="search" onSubmit={e => e.preventDefault()}>
     <svg class="icon" viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5" /><path d="M11.8 11.8l4.2 4.2" /></svg>
-    <input ref={box} id="q" type="search" autocomplete="off" spellcheck={false} aria-label="搜尋課程" placeholder="課名、老師、課號或備註" onInput={e => narrow({q: e.currentTarget.value})} />
+    <input ref={box} id="q" type="search" autocomplete="off" spellcheck={false} aria-label="搜尋課程" title="前後加上 / 就能用正規表示式，例如 /^資料|結構/" placeholder="課名、老師、課號或備註" onInput={e => narrow({q: e.currentTarget.value})} />
     <kbd title="按 / 開始搜尋" aria-hidden="true">/</kbd>
   </form>;
 }
@@ -144,7 +144,7 @@ export function Find() {
       <For each={hits().slice(0, shown())} keyed={c => c.code}>{c => <Row course={c()} />}</For>
     </ul>
     <button type="button" class="link" id="more" data-act="more" hidden={rest() <= 0} onClick={showMore}>{`顯示更多（還有 ${fmt(Math.max(0, rest()))} 門）`}</button>
-    <div id="none" hidden={hits().length > 0}><p>沒有符合的課。試著減少關鍵字，或清除條件。</p>
+    <div id="none" hidden={hits().length > 0}><p id="why" role="status">{wrong() || '沒有符合的課。試著減少關鍵字，或清除條件。'}</p>
       <button type="button" class="link" id="wider" data-act="wider" hidden={!elsewhere()} onClick={() => narrow({level: otherLevel()})}>{`看${filters.level === 'ug' ? '研究所' : '大學部'}的 ${fmt(elsewhere())} 門`}</button></div>
     </div>
   </main>;

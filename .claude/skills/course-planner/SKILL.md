@@ -25,6 +25,7 @@ If Go reports `no matching files found` for `frontend/dist/index.html`, the page
 |---|---|
 | `go run . search 線性代數 -fit -seats` | Courses with places left that fit the timetable |
 | `go run . search -dim any -slots F6,F7 -within` | General education in these periods only |
+| `go run . search '/^資料\|結構/'` | Regular expression between slashes, for "this or that"; keep the quotes |
 | `go run . show CS1006302` | Everything about a course, with the user's own comment (留言) |
 | `go run . plan` | Timetable, credits, clashes and backups |
 | `go run . plan add CS1006302` | Add; also `remove`, `rank CODE -at 1`, `unrank` |
