@@ -64,11 +64,19 @@ func main() {
 		log.Printf("%q does not go with -gpu; use on, off or auto", *gpu)
 		os.Exit(2)
 	}
+	// Reading the courses and finding WebKitGTK each take a while, so they go side by side.
+	var s *store
+	var err error
+	read := make(chan struct{})
+	go func() {
+		defer close(read)
+		s, err = newStore(*semester)
+	}()
 	where := nowhere
 	if *open && !*download {
 		where = placeFor(*browser, *gpu)
 	}
-	s, err := newStore(*semester)
+	<-read
 	if err == nil && *download {
 		err = s.export("courses.js")
 	} else if err == nil {
@@ -104,6 +112,7 @@ type store struct {
 	throttle *throttle
 	plans    planFiles
 	current  atomic.Pointer[Catalog]
+	script   script
 
 	classes   sync.Mutex // held while a class list is looked up
 	lastClass time.Time  // when the school was last asked for one
@@ -139,6 +148,7 @@ func newStore(semester string) (*store, error) {
 		if json.Unmarshal(b, c) == nil && len(c.Courses) > 0 {
 			c.label()
 			s.current.Store(c)
+			go s.script.of(c) // the page asks for it soon
 		}
 	}
 	return s, nil

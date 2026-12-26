@@ -7,6 +7,8 @@ import {stars} from './stars';
 import {restore, state, type Kept} from './storage';
 import './styles.css';
 
+if (/^Linux/.test(navigator.platform)) document.documentElement.dataset.os = 'linux';
+
 function start(kept?: Kept) {
   if (found) { restore(kept); comments.restore(); stars.restore(); }
   render(() => <App />, document.body);

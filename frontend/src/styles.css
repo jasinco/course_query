@@ -17,6 +17,11 @@
   --sans:Inter,"PingFang TC","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif;
   --mono:"Azeret Mono","PingFang TC","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",monospace;
   --seal:"Kaisei Tokumin","Songti TC","PMingLiU","Noto Serif TC","Noto Serif CJK TC",serif}
+/* On Linux every font that is missing is searched for again in each size and weight, which held up the first view by a
+   tenth of a second. So the ones that it has come first. */
+:root[data-os=linux]{--sans:Inter,"Noto Sans CJK TC","Noto Sans TC",sans-serif;
+  --mono:"Azeret Mono","Noto Sans CJK TC","Noto Sans TC",monospace;
+  --seal:"Kaisei Tokumin","Noto Serif CJK TC","Noto Serif TC",serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 /* On moss the light-dark() colours above are always the ones for a dark ground. */
 #tabs,#board,.band,body[data-view=board] #top{color-scheme:dark;color:var(--ink)}

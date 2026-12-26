@@ -120,7 +120,7 @@ func (s *store) handler() http.Handler {
 	})
 	// Any website can load this file as a script, so nothing personal may go in it.
 	mux.HandleFunc("GET /courses.js", func(w http.ResponseWriter, _ *http.Request) {
-		b, err := s.current.Load().script(true)
+		b, err := s.script.of(s.current.Load())
 		if err != nil {
 			refuse(w, http.StatusInternalServerError, err)
 			return
