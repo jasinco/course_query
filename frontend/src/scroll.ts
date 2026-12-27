@@ -46,14 +46,81 @@ export function toTop() {
 }
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
+/* WebKitGTK, which draws the window on Linux, starts and stops anew with every notch of a wheel, within a tenth of a second,
+   so that the page moves in jerks. There a spring pulls the panel along instead. It keeps its speed from one notch to the
+   next, and a turn of the wheel becomes one movement. Other browsers do well by themselves, and so does a touchpad anywhere:
+   it already moves with the fingers and runs on when they let go. */
+const jerky = /Linux/.test(navigator.userAgent) && /Version\/\S+ Safari/.test(navigator.userAgent) && !/Chrom|Android/.test(navigator.userAgent);
+/** How hard the spring pulls, per second. It is most of the way there after 4.7 / PULL. */
+const PULL = 20;
+let pulled: {box: Element; at: number; goal: number; speed: number; set: number; last: number} | null = null;
+const most = (box: Element) => box.scrollHeight - box.clientHeight;
+/** Whether the spring still has the panel. The scrollbar, the focus or a new list may have moved it since, and they go first. */
+const pulling = (box: Element) => pulled?.box === box && Math.abs(box.scrollTop - pulled.set) <= 1.5;
+
+function pull(now: number) {
+  const p = pulled;
+  if (!p) return;
+  if (!pulling(p.box)) { pulled = null; return; }
+  // The page may have been busy or hidden for a while. It goes on from there rather than leaping ahead.
+  const t = p.last ? Math.min(34, Math.max(0, now - p.last)) / 1000 : 1 / 60;
+  const away = p.at - p.goal, push = (p.speed + PULL * away) * t, fade = Math.exp(-PULL * t);
+  p.last = now;
+  p.at = p.goal + (away + push) * fade;
+  p.speed = (p.speed - PULL * push) * fade;
+  const there = Math.abs(p.at - p.goal) < .5 && Math.abs(p.speed) < 20;
+  p.box.scrollTop = there ? p.goal : p.at;
+  p.set = p.box.scrollTop;
+  if (there) pulled = null; else requestAnimationFrame(pull);
+}
+/** Where a panel is, or where the spring is taking it. */
+const bound = (box: Element) => pulling(box) ? pulled!.goal : box.scrollTop;
+function pullTo(box: Element, to: number) {
+  const goal = Math.max(0, Math.min(most(box), to));
+  if (pulling(box)) { pulled!.goal = goal; return; }
+  const idle = !pulled;
+  pulled = {box, at: box.scrollTop, goal, speed: 0, set: box.scrollTop, last: 0};
+  if (idle) requestAnimationFrame(pull);
+}
+/** The innermost box around an element that can scroll that way. */
+function scroller(at: Element | null, down: boolean): Element | null {
+  for (; at; at = at.parentElement) {
+    if (at.scrollHeight <= at.clientHeight) continue;
+    const style = getComputedStyle(at);
+    if (!/auto|scroll/.test(style.overflowY)) continue;
+    if (down ? at.scrollTop < most(at) - 1 : at.scrollTop > 0) return at;
+    if (style.overscrollBehaviorY !== 'auto') return null;
+  }
+  return null;
+}
+/** Takes over the wheel of a mouse, where the browser is jerky. */
+export function smoothWheel(signal: AbortSignal) {
+  if (!jerky) return;
+  addEventListener('wheel', e => {
+    // WebKitGTK counts 120 for a notch, which is about as many pixels. For a touchpad it counts 48 for each pixel.
+    if (Math.abs((e as WheelEvent & {wheelDeltaY: number}).wheelDeltaY) >= 10 * Math.abs(e.deltaY)) { pulled = null; return; }
+    if (calm.matches || e.defaultPrevented || !e.cancelable || e.ctrlKey || e.shiftKey || e.deltaX) return;
+    // What passes under the mouse during a turn of the wheel does not take it over.
+    const at = e.target as Element, box = pulled && pulling(pulled.box) && pulled.box.contains(at) ? pulled.box : scroller(at, e.deltaY > 0);
+    if (!box) return;
+    e.preventDefault();
+    pullTo(box, bound(box) + e.deltaY);
+  }, {signal, passive: false});
+  // A press holds the page still.
+  addEventListener('pointerdown', () => { pulled = null; }, {signal, capture: true, passive: true});
+}
+
 let goal = 0, until = 0;
 /** Scrolls by a distance. Another press goes on from where the last one leads, not from where the panel is by then. */
 export function glide(box: Element, by: number) {
-  const now = performance.now(), most = box.scrollHeight - box.clientHeight;
-  goal = Math.max(0, Math.min(most, (now < until ? goal : box.scrollTop) + by));
-  until = now + 400;
+  const now = performance.now(), from = now < until ? goal : bound(box);
+  goal = Math.max(0, Math.min(most(box), from + by));
   // A long way is a jump. Nobody can read what would fly past.
-  box.scrollTo({top: goal, behavior: calm.matches || Math.abs(goal - box.scrollTop) > 3 * box.clientHeight ? 'instant' : 'smooth'});
+  const jump = calm.matches || Math.abs(goal - box.scrollTop) > 3 * box.clientHeight;
+  if (jerky && !jump) { pullTo(box, goal); return; }
+  pulled = null;
+  until = now + 400;
+  box.scrollTo({top: goal, behavior: jump ? 'instant' : 'smooth'});
 }
 /** The keys that scroll, for when the focus is in neither panel. Only these two mean nothing in a text field. */
 const PAGES = ['PageDown', 'PageUp'];

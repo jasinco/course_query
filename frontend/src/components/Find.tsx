@@ -1,9 +1,9 @@
-import {createEffect, createMemo, createSignal, For, onSettled, Show} from 'solid-js';
+import {createEffect, createMemo, createSignal, flush, For, onSettled, Show} from 'solid-js';
 import {LIVE, asOf, catalog, deptName, DIMS, fmt, semesterName, type Course} from '../catalog';
 import {setDetail} from '../dialogs';
 import {sayAll} from '../periods';
 import {glaze, inPlan, rankOf, toggle} from '../plan';
-import {activeClass, anyFilter, classKey, countOf, elsewhere, filters, flipDim, free, hits, narrow, otherLevel, pickGroup, pickLevel, pickStars, pickYear, resetFilters, setPointed, starCount, wrong} from '../search';
+import {activeClass, anyFilter, classKey, countOf, elsewhere, filters, flipDim, free, hits, narrow, otherLevel, pickGroup, pickLevel, pickStars, pickYear, pointed, resetFilters, setPointed, starCount, wrong} from '../search';
 import {far, glide, look, measure, passed, span} from '../scroll';
 import {asking, className, grades, hour, pull, pulling} from '../server';
 import {Choose, type Choice} from './Choose';
@@ -114,7 +114,7 @@ function Row(props: {course: Course; at: number}) {
   const code = () => props.course.code, on = () => inPlan(code());
   const trouble = createMemo(() => free() ? null : conflict(props.course));
   const tags = () => [...(props.course.closed ? ['不開放自選'] : []), ...props.course.tags];
-  return <li data-code={code()} style={{'grid-area': `${Math.floor(props.at / span().across) + 1}/${props.at % span().across + 1}`}} aria-posinset={props.at + 1} aria-setsize={hits().length}>
+  return <li class={{at: pointed() === code()}} data-code={code()} style={{'grid-area': `${Math.floor(props.at / span().across) + 1}/${props.at % span().across + 1}`}} aria-posinset={props.at + 1} aria-setsize={hits().length}>
     <div class="what">
       <button type="button" class="open num" data-act="info" data-code={code()} onClick={() => setDetail(code())}><b>{props.course.name}<Bubble code={code()} /></b>{' '}
         <span class="meta"><span class="when">{props.course.when}</span>{`　${props.course.credit} 學分　${props.course.req ?? ''}修${props.course.dim ? `　${props.course.dim} 向度` : ''}`}<span data-gpa={code()}>{gpa(code())}</span></span>{' '}
@@ -142,29 +142,34 @@ function List() {
     return !kept ? some : kept.at < from * across ? [kept, ...some] : [...some, kept];
   });
   onSettled(() => {
-    const box = list.closest('#find')!;
-    /* Rows that pass under a resting mouse are not being pointed at, so the timetable waits until the list stands still. */
-    let still = 0;
-    const under = () => (list.querySelector('li:hover') ?? list.querySelector('li:focus-within'))?.getAttribute('data-code') ?? '';
-    const point = (e: Event) => { if (!still) setPointed((e.target as Element).closest('li')?.dataset.code ?? ''); };
+    const box = list.closest<HTMLElement>('#find')!;
+    /* The timetable and the light on the row keep up with the rows that pass under a resting mouse. Browsers notice those
+       only some time after the list has moved, so the row is looked up where the mouse was last seen. */
+    let mouse: {x: number; y: number} | null = null;
+    const seen = (e: MouseEvent) => { mouse = {x: e.clientX, y: e.clientY}; };
+    const under = () => mouse && document.elementFromPoint(mouse.x, mouse.y)?.closest<HTMLElement>('#list li')?.dataset.code || '';
+    const point = (e: Event) => setPointed((e.target as Element).closest('li')?.dataset.code ?? '');
     const scrolled = () => {
       look();
-      setPointed('');
-      clearTimeout(still);
-      still = setTimeout(() => { still = 0; setPointed(under()); }, 140);
+      // After a jump, the row under the mouse has yet to be drawn.
+      flush();
+      setPointed(under() || (list.querySelector<HTMLElement>('li:focus-within')?.dataset.code ?? ''));
     };
     const listeners = new AbortController(), {signal} = listeners;
     box.addEventListener('scroll', scrolled, {signal, passive: true});
+    box.addEventListener('pointermove', e => { if (e.pointerType === 'touch') mouse = null; else seen(e); }, {signal, passive: true});
+    box.addEventListener('pointerleave', () => { mouse = null; }, {signal});
+    box.addEventListener('wheel', seen, {signal, passive: true});
     list.addEventListener('pointerover', point, {signal});
     list.addEventListener('focusin', e => { point(e); setHeld((e.target as Element).closest('li')?.dataset.code ?? ''); }, {signal});
     // On its way to the next button of a row the focus has not left it, and a held row would be gone before it arrived.
-    list.addEventListener('focusout', e => { if (!list.contains(e.relatedTarget as Node | null)) { setPointed(''); setHeld(''); } }, {signal});
+    list.addEventListener('focusout', e => { if (!list.contains(e.relatedTarget as Node | null)) { setPointed(under()); setHeld(''); } }, {signal});
     list.addEventListener('pointerleave', () => setPointed(''), {signal});
     const sizes = new ResizeObserver(measure);
     sizes.observe(box);
     sizes.observe(list);
     measure();
-    return () => { listeners.abort(); sizes.disconnect(); clearTimeout(still); };
+    return () => { listeners.abort(); sizes.disconnect(); };
   });
   return <ul ref={list} id="list" style={{'--lines': Math.ceil(hits().length / span().across)}}>
     <For each={rows()} keyed={r => r.course.code}>{r => <Row course={r().course} at={r().at} />}</For>

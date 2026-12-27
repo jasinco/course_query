@@ -120,6 +120,22 @@ func TestDrawAgainstPlayingItOut(t *testing.T) {
 	}
 }
 
+// A search only draws what an order has changed. That must give the same as drawing all of it.
+func TestValueOfAChangedOrder(t *testing.T) {
+	r := rand.New(rand.NewPCG(11, 4))
+	for range 40 {
+		bets, _ := wager(someChoices(r, 2+r.IntN(maxWishes-1)))
+		l := newLottery(30, []*Course{{Code: "ZZ9000001", Credit: float64(r.IntN(20)), Slots: []string{"M1"}}})
+		d, next := l.newDeck(bets), slices.Clone(bets)
+		d.lay(bets)
+		for range 10 {
+			from, to := r.IntN(len(bets)), r.IntN(len(bets))
+			move(next, bets, from, to)
+			near(t, "value", d.value(next, min(from, to)), l.draw(next).value, 1e-9)
+		}
+	}
+}
+
 // Tries every order of short lists. The search must come close to the best of them.
 func TestImproveAgainstEveryOrder(t *testing.T) {
 	r := rand.New(rand.NewPCG(5, 5))
@@ -309,4 +325,18 @@ func TestCommandOdds(t *testing.T) {
 	x.no("plan odds -growth 7", 1, "growth must be")
 	x.no("plan odds CC1257301", 2, "plan odds takes no course codes")
 	x.no("plan -apply", 2, "-apply goes with plan odds")
+}
+
+// The page asks for the odds after every change of the timetable, so a full list has to be quick.
+func BenchmarkOdds(b *testing.B) {
+	r := rand.New(rand.NewPCG(1, 2))
+	all := someChoices(r, 90)
+	p := &Plan{}
+	for _, c := range all[:maxWishes] {
+		p.Courses, p.Wishes = append(p.Courses, c.Code), append(p.Wishes, c.Code)
+	}
+	c := &Catalog{Courses: all}
+	for b.Loop() {
+		c.odds(p, 30)
+	}
 }
