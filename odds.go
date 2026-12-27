@@ -37,6 +37,9 @@ var growths = map[int][]float64{0: {1}, 30: {1, 1.3, 1.7}, 100: {1.5, 2, 2.5}}
 
 const usualGrowth = 30
 
+// maxScenes is the most that scenes returns.
+const maxScenes = 18
+
 // scene is one guess about the other students.
 type scene struct {
 	growth        float64
@@ -74,13 +77,14 @@ func (s *scene) chance(c *Course, r int, after bool) float64 {
 	others, all := c.Enrolled*s.growth, 0.0
 	spread := func(mean, share float64) float64 { return math.Sqrt(mean * (1 - share)) }
 	before, here := others*s.before[r], others*s.share[r]
+	beforeBy, hereBy := spread(before, s.before[r]), spread(here, s.share[r])
 	for _, x := range bell {
-		left := *c.Cap0 - max(0, before+x.at*spread(before, s.before[r]))
+		left := *c.Cap0 - max(0, before+x.at*beforeBy)
 		if left <= 0 {
 			continue
 		}
 		for _, y := range bell {
-			first, late := max(0, here+y.at*spread(here, s.share[r])), 0.0
+			first, late := max(0, here+y.at*hereBy), 0.0
 			if r > 0 {
 				late = first * winners
 				first -= late
@@ -187,6 +191,7 @@ func excludes(a, b *Course) bool {
 type bet struct {
 	*Course
 	group, index int
+	id           int     // the number in a deck
 	home         float64 // the place in the user's own order
 	weight       float64
 	dead         bool // it meets a settled course, so it is never drawn
@@ -196,30 +201,49 @@ type lottery struct {
 	scenes  []scene
 	settled []*Course
 	credits float64
-	odds    map[*Course][][maxWishes][2]float64 // by scene, rank, and whether the choice before was won
+	odds    map[*Course]*chances
 	pairs   map[[2]*Course]bool
 }
 
 func newLottery(growth int, settled []*Course) *lottery {
-	l := &lottery{scenes: scenes(growth), settled: settled, odds: map[*Course][][maxWishes][2]float64{}, pairs: map[[2]*Course]bool{}}
+	l := &lottery{scenes: scenes(growth), settled: settled, odds: map[*Course]*chances{}, pairs: map[[2]*Course]bool{}}
 	for _, c := range settled {
 		l.credits += c.Credit
 	}
 	return l
 }
 
-func (l *lottery) chances(c *Course) [][maxWishes][2]float64 {
-	table, ok := l.odds[c]
+// byScene has a number for each scene.
+type byScene [maxScenes]float64
+
+// chances are those of one course at every rank, by whether the choice before was won.
+type chances struct {
+	at      [maxWishes]*[2]byScene // nil until it is needed
+	blocked *Course                // a settled course at the same time, or nil
+}
+
+func (l *lottery) chances(c *Course) *chances {
+	t, ok := l.odds[c]
 	if !ok {
-		table = make([][maxWishes][2]float64, len(l.scenes))
-		for i := range l.scenes {
-			for r := range maxWishes {
-				table[i][r] = [2]float64{l.scenes[i].chance(c, r, false), l.scenes[i].chance(c, r, true)}
-			}
+		t = &chances{}
+		if i := slices.IndexFunc(l.settled, func(o *Course) bool { return rivals(o, c) }); i >= 0 {
+			t.blocked = l.settled[i]
 		}
-		l.odds[c] = table
+		l.odds[c] = t
 	}
-	return table
+	return t
+}
+
+// at gives the chances of a course at a rank.
+func (l *lottery) at(c *Course, rank int) *[2]byScene {
+	t := l.chances(c)
+	if t.at[rank] == nil {
+		t.at[rank] = &[2]byScene{}
+		for i := range l.scenes {
+			t.at[rank][0][i], t.at[rank][1][i] = l.scenes[i].chance(c, rank, false), l.scenes[i].chance(c, rank, true)
+		}
+	}
+	return t.at[rank]
 }
 
 func (l *lottery) excludes(a, b *Course) bool {
@@ -233,20 +257,179 @@ func (l *lottery) excludes(a, b *Course) bool {
 }
 
 // blocked is a settled course at the time of c, or nil.
-func (l *lottery) blocked(c *Course) *Course {
-	if i := slices.IndexFunc(l.settled, func(o *Course) bool { return rivals(o, c) }); i >= 0 {
-		return l.settled[i]
-	}
-	return nil
-}
+func (l *lottery) blocked(c *Course) *Course { return l.chances(c).blocked }
 
 // state is what decides the rest of a draw. Only what still matters is set, so that most draws end up in the same few.
 type state struct {
-	out     uint32 // choices further down that will not be drawn
+	out     uint32 // choices still to come that will not be drawn, by id
 	won     uint32 // subjects that have a course and are still to come
 	credits float64
 	general int
 	last    bool
+}
+
+// layer is every state that a draw can be in before one of its choices, with the chance of each in every scene. All
+// scenes go through the same states, so they are drawn together.
+type layer struct {
+	states []state
+	chance []byScene
+	value  float64 // of what has been won by then
+	index  []int32 // where a state is, plus one, by its hash
+}
+
+func (y *layer) clear() {
+	y.states, y.chance, y.value = y.states[:0], y.chance[:0], 0
+	clear(y.index)
+}
+
+// find gives the chances of a state, which start from nothing.
+func (y *layer) find(st state) *byScene {
+	if 2*len(y.states) >= len(y.index) {
+		y.index = make([]int32, max(64, 2*len(y.index)))
+		for i, had := range y.states {
+			*y.slot(had) = int32(i + 1)
+		}
+	}
+	at := y.slot(st)
+	if *at == 0 {
+		y.states, y.chance = append(y.states, st), append(y.chance, byScene{})
+		*at = int32(len(y.states))
+	}
+	return &y.chance[*at-1]
+}
+
+// slot is where the index has a state, or where it belongs.
+func (y *layer) slot(st state) *int32 {
+	h := (uint64(st.out)<<32 | uint64(st.won)) * 0x9E3779B97F4A7C15
+	h = (h ^ h>>32 ^ math.Float64bits(st.credits) ^ uint64(st.general)<<1) * 0xD6E8FEB86659FD93
+	if st.last {
+		h = ^h
+	}
+	for i := h >> 32; ; i++ {
+		at := &y.index[i&uint64(len(y.index)-1)]
+		if *at == 0 || y.states[*at-1] == st {
+			return at
+		}
+	}
+}
+
+// deck is a set of ranked choices that can be drawn in any order. It keeps the draw of the last order, because another
+// one that starts in the same way goes the same way until they part.
+type deck struct {
+	*lottery
+	out         []uint32 // the choices that each one excludes, by id
+	tight, many bool     // whether the credits or the courses of general education can run out
+	layers      [maxWishes + 1]layer
+	spare       [2]layer
+}
+
+// newDeck numbers the choices of order.
+func (l *lottery) newDeck(order []bet) *deck {
+	d := &deck{lottery: l, out: make([]uint32, len(order))}
+	credits, general := l.credits, 0
+	for i := range order {
+		order[i].id = i
+		credits += order[i].Credit
+		if order[i].Dim != "" {
+			general++
+		}
+		for j := range order {
+			if i != j && l.excludes(order[i].Course, order[j].Course) {
+				d.out[i] |= 1 << j
+			}
+		}
+	}
+	d.tight, d.many = credits > maxCredits, general > maxGeneral
+	first := &d.layers[0]
+	first.clear()
+	start := first.find(state{credits: l.credits})
+	if !d.tight {
+		first.clear()
+		start = first.find(state{})
+	}
+	for i := range l.scenes {
+		start[i] = 1 / float64(len(l.scenes))
+	}
+	return d
+}
+
+// step draws the choice at one rank: from a layer to the next. won gets the chance of winning it, and of winning it as
+// the first of its subject.
+func (d *deck) step(order []bet, rank int, from, to *layer) (won, first float64) {
+	b := &order[rank]
+	var ahead, groups uint32
+	for _, o := range order[rank+1:] {
+		ahead |= 1 << o.id
+		groups |= 1 << o.group
+	}
+	to.clear()
+	odds, dead, n := d.at(b.Course, rank), d.blocked(b.Course) != nil, len(d.scenes)
+	for i, st := range from.states {
+		p, lost := &from.chance[i], st
+		lost.out, lost.won, lost.last = st.out&ahead, st.won&groups, false
+		if dead || st.out&(1<<b.id) != 0 || d.tight && st.credits+b.Credit > maxCredits || d.many && b.Dim != "" && st.general == maxGeneral {
+			into := to.find(lost)
+			for s := range n {
+				into[s] += p[s]
+			}
+			continue
+		}
+		chance := &odds[0]
+		if st.last {
+			chance = &odds[1]
+		}
+		var win byScene
+		all, sure := 0.0, true
+		for s := range n {
+			win[s] = p[s] * chance[s]
+			all += win[s]
+			sure = sure && chance[s] >= 1
+		}
+		if all > 0 {
+			won += all
+			if st.won&(1<<b.group) == 0 {
+				first += all
+			}
+			next := state{out: (st.out | d.out[b.id]) & ahead, won: (st.won | 1<<b.group) & groups, credits: st.credits, general: st.general, last: true}
+			if d.tight {
+				next.credits += b.Credit
+			}
+			if d.many && b.Dim != "" {
+				next.general++
+			}
+			into := to.find(next)
+			for s := range n {
+				into[s] += win[s]
+			}
+		}
+		if !sure {
+			into := to.find(lost)
+			for s := range n {
+				into[s] += p[s] - win[s]
+			}
+		}
+	}
+	// A second course of a subject is welcome, but less so.
+	to.value = from.value + first*b.weight + (won-first)*b.weight/4
+	return won, first
+}
+
+// lay draws an order and keeps every layer, for value.
+func (d *deck) lay(order []bet) {
+	for i := range order {
+		d.step(order, i, &d.layers[i], &d.layers[i+1])
+	}
+}
+
+// value is that of an order which only differs from the one that was laid from some rank on.
+func (d *deck) value(order []bet, from int) float64 {
+	now := &d.layers[from]
+	for i := from; i < len(order); i++ {
+		next := &d.spare[i%2]
+		d.step(order, i, now, next)
+		now = next
+	}
+	return now.value
 }
 
 type result struct {
@@ -258,93 +441,45 @@ type result struct {
 // draw works out every way that the draw of these choices can go.
 func (l *lottery) draw(order []bet) result {
 	res := result{win: make([]float64, len(order)), any: map[int]float64{}}
-	order = order[:min(len(order), maxWishes)]
-	var later [maxWishes]struct{ out, groups uint32 }
-	credits, general := l.credits, 0
+	order = slices.Clone(order[:min(len(order), maxWishes)])
+	d := l.newDeck(order)
+	now := &d.layers[0]
 	for i, b := range order {
-		credits += b.Credit
-		if b.Dim != "" {
-			general++
-		}
-		for j := i + 1; j < len(order); j++ {
-			if l.excludes(b.Course, order[j].Course) {
-				later[i].out |= 1 << j
-			}
-			later[i].groups |= 1 << order[j].group
-		}
+		next := &d.spare[i%2]
+		won, first := d.step(order, i, now, next)
+		res.win[i] = won
+		res.any[b.group] += first
+		now = next
 	}
-	tight, many := credits > maxCredits, general > maxGeneral
-	now, next := map[state]float64{}, map[state]float64{}
-	each := 1 / float64(len(l.scenes))
-	for s := range l.scenes {
-		clear(now)
-		now[state{credits: l.credits}] = each
-		for i, b := range order {
-			clear(next)
-			chance, ahead := l.chances(b.Course)[s][i], ^uint32(0)<<(i+1)
-			if l.blocked(b.Course) != nil {
-				chance = [2]float64{}
-			}
-			for st, p := range now {
-				odds := chance[0]
-				if st.last {
-					odds = chance[1]
-				}
-				if st.out&(1<<i) != 0 || tight && st.credits+b.Credit > maxCredits || many && b.Dim != "" && st.general == maxGeneral {
-					odds = 0
-				}
-				if odds > 0 {
-					had := st.won&(1<<b.group) != 0
-					res.win[i] += p * odds
-					if had {
-						res.value += p * odds * b.weight / 4 // a second course of a subject is welcome, but less so
-					} else {
-						res.any[b.group] += p * odds
-						res.value += p * odds * b.weight
-					}
-					w := state{out: (st.out | later[i].out) & ahead, won: (st.won | 1<<b.group) & later[i].groups, last: true}
-					if tight {
-						w.credits = st.credits + b.Credit
-					}
-					if many {
-						w.general = st.general
-						if b.Dim != "" {
-							w.general++
-						}
-					}
-					next[w] += p * odds
-				}
-				if odds < 1 {
-					st.out, st.won, st.last = st.out&ahead, st.won&later[i].groups, false
-					if !tight {
-						st.credits = 0
-					}
-					next[st] += p * (1 - odds)
-				}
-			}
-			now, next = next, now
-		}
-	}
+	res.value = now.value
 	return res
 }
 
-// score is the value of an order, less a little for every choice that has overtaken another one: without a gain, the
+// cost takes a little from the value of an order for every choice that has overtaken another one: without a gain, the
 // user's own order stays.
-func (l *lottery) score(order []bet) float64 {
-	cost := 0.0
+func cost(order []bet) float64 {
+	sum := 0.0
 	for i, a := range order {
 		for _, b := range order[i+1:] {
 			if a.home > b.home {
-				cost += a.weight
+				sum += a.weight
 			}
 		}
 	}
-	return l.draw(order).value - 0.002*cost
+	return 0.002 * sum
 }
 
-func moved(order []bet, from, to int) []bet {
-	next := slices.Delete(slices.Clone(order), from, from+1)
-	return slices.Insert(next, to, order[from])
+func (l *lottery) score(order []bet) float64 { return l.draw(order).value - cost(order) }
+
+// move puts order into next with the choice at one place moved to another.
+func move(next, order []bet, from, to int) {
+	copy(next, order)
+	if from < to {
+		copy(next[from:], order[from+1:to+1])
+	} else {
+		copy(next[to+1:], order[to:from])
+	}
+	next[to] = order[from]
 }
 
 // keeps reports whether every subject still has its courses in the order that they are wanted, and what is never drawn
@@ -362,22 +497,28 @@ func keeps(order []bet) bool {
 
 // improve moves one choice after another to where it helps most, until nothing helps.
 func (l *lottery) improve(order []bet) []bet {
-	best := l.score(order)
+	order = slices.Clone(order)
+	d, next := l.newDeck(order), slices.Clone(order)
 	for range 2 * maxWishes {
-		var better []bet
+		d.lay(order)
+		best, from, to := d.layers[len(order)].value-cost(order), 0, 0
 		for i := range order {
 			for j := range order {
-				if next := moved(order, i, j); i != j && keeps(next) {
-					if s := l.score(next); s > best+1e-9 {
-						best, better = s, next
+				if i == j || i == j+1 { // the same as moving j one down
+					continue
+				}
+				if move(next, order, i, j); keeps(next) {
+					if s := d.value(next, min(i, j)) - cost(next); s > best+1e-9 {
+						best, from, to = s, i, j
 					}
 				}
 			}
 		}
-		if better == nil {
+		if from == to {
 			break
 		}
-		order = better
+		move(next, order, from, to)
+		copy(order, next)
 	}
 	return order
 }
@@ -442,7 +583,8 @@ func (l *lottery) strengthen(order []bet, all []*Course) []bet {
 				}
 				for at := last + 1; at <= min(end, len(order)); at++ {
 					next := slices.Insert(slices.Clone(order), at, b)
-					if s := l.score(next); s > best && keeps(next) && l.draw(next).any[g] >= was+worthAdding {
+					// Of two that are equally good, the more promising one stays.
+					if s := l.score(next); s > best+1e-9 && keeps(next) && l.draw(next).any[g] >= was+worthAdding {
 						best, better = s, next
 					}
 				}
@@ -466,7 +608,7 @@ func (l *lottery) candidates(c *Course, order []bet, all []*Course, at int) []*C
 			continue
 		}
 		for s := range l.scenes {
-			hope[o] += l.chances(o)[s][min(at, maxWishes-1)][0] / float64(len(l.scenes))
+			hope[o] += l.at(o, min(at, maxWishes-1))[0][s] / float64(len(l.scenes))
 		}
 		if o.Name == c.Name {
 			hope[o] += 0.05
