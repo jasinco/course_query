@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo"
 	_ "github.com/egoist/mygo/locales/zh-Hant"
@@ -79,34 +81,62 @@ func sandboxStarts(bwrap string) bool {
 }
 
 // useCard lets WebKitGTK draw on the graphics card. By default mygo keeps it off, and a large window then shows only 12
-// to 19 frames a second. macOS and Windows always use the card. It has to run before show.
+// to 21 frames a second. macOS and Windows always use the card. It has to run before show.
 func useCard() {
 	mygo.App.SetDMABUFRenderer(mygo.DMABUFRendererOn)
-	// mygo turns off OpenGL, which WebKitGTK needs, unless a renderer is named. This is the one it would take.
+	// mygo turns off OpenGL, which WebKitGTK needs, unless a renderer is named.
 	if os.Getenv("GSK_RENDERER") == "" {
-		os.Setenv("GSK_RENDERER", "vulkan")
+		os.Setenv("GSK_RENDERER", rendererFor("/"))
 	}
 }
 
+// rendererFor picks what GTK puts the window together with, on the computer whose files are under root. It is Vulkan, as
+// mygo would have it, except with NVIDIA's own driver: Vulkan cannot take the pages that WebKitGTK draws there, so GTK
+// copies each frame through the processor, which is as slow as not using the card. OpenGL takes them as they are.
+func rendererFor(root string) string {
+	if _, err := os.Stat(filepath.Join(root, "sys/module/nvidia")); err == nil {
+		return "gl"
+	}
+	return "vulkan"
+}
+
+// nvidiaSince is the oldest series of NVIDIA's own driver that the window was tried with. Older ones are known for windows
+// that stay blank or do not open at all.
+const nvidiaSince = 620
+
 // cardWorks reports whether WebKitGTK can be trusted with the graphics card of the computer whose files are under root.
-// With NVIDIA's own driver, and in virtual machines, its window can stay blank or not open at all. What the user has set
-// for GTK comes first.
+// In virtual machines, and with NVIDIA's own driver unless nvidiaWorks, its window can stay blank or not open at all. What
+// the user has set for GTK comes first.
 func cardWorks(root string, getenv func(string) string) bool {
 	// A planner that was started again by another one finds the renderer that the first has set.
-	if gsk := getenv("GSK_RENDERER"); gsk != "" && gsk != "vulkan" || getenv("GDK_DISABLE") != "" || getenv("GDK_DEBUG") != "" {
-		return false
-	}
-	if _, err := os.Stat(filepath.Join(root, "sys/module/nvidia")); err == nil {
+	if gsk := getenv("GSK_RENDERER"); gsk != "" && gsk != rendererFor(root) || getenv("GDK_DISABLE") != "" || getenv("GDK_DEBUG") != "" {
 		return false
 	}
 	cards, _ := filepath.Glob(filepath.Join(root, "sys/class/drm/renderD*/device/driver"))
+	var drivers []string
 	for _, card := range cards {
 		driver, err := os.Readlink(card)
-		if err != nil || slices.Contains([]string{"nvidia", "virtio-pci", "virtio_gpu", "vmwgfx", "vboxvideo", "vgem", "vkms"}, filepath.Base(driver)) {
+		if err != nil {
 			return false
 		}
+		drivers = append(drivers, filepath.Base(driver))
 	}
-	return len(cards) > 0
+	if _, err := os.Stat(filepath.Join(root, "sys/module/nvidia")); err == nil {
+		return nvidiaWorks(root, drivers, getenv)
+	}
+	return len(drivers) > 0 && !slices.ContainsFunc(drivers, func(driver string) bool {
+		return slices.Contains([]string{"nvidia", "virtio-pci", "virtio_gpu", "vmwgfx", "vboxvideo", "vgem", "vkms"}, driver)
+	})
+}
+
+// nvidiaWorks reports whether NVIDIA's own driver is used the way that the window was tried with: a recent one, under
+// Wayland, and without a card of another make, which the page and the window could be split over.
+func nvidiaWorks(root string, drivers []string, getenv func(string) string) bool {
+	version, _ := os.ReadFile(filepath.Join(root, "sys/module/nvidia/version"))
+	series, _, _ := strings.Cut(string(version), ".")
+	number, err := strconv.Atoi(series)
+	return err == nil && number >= nvidiaSince && getenv("WAYLAND_DISPLAY") != "" &&
+		len(drivers) > 0 && !slices.ContainsFunc(drivers, func(driver string) bool { return driver != "nvidia" })
 }
 
 // claim reports whether this program may open the window. If one is open already, that one comes to the front instead.
@@ -202,7 +232,8 @@ func (w *window) open() *mygo.Window {
 	win := mygo.NewWindow(mygo.WindowOptions{
 		Title: title, Width: width, Height: height, MinWidth: 360, MinHeight: 480,
 		StateKey: "main", BackgroundColor: ground, AutoHideMenuBar: true,
-		Page: mygo.PageOptions{ZoomControl: true},
+		// Scrolling follows a screen that is faster than 60 Hz, where the driver of the graphics card tells WebKitGTK of it.
+		Page: mygo.PageOptions{ZoomControl: true, HighRefreshRate: true},
 	})
 	if err := win.SetIcon(icon); err != nil {
 		log.Printf("Could not set the icon: %v", err)

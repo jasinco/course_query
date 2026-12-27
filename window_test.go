@@ -188,21 +188,29 @@ func TestDrawingOnTheGraphicsCard(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("only Linux has a choice")
 	}
+	wayland := map[string]string{"WAYLAND_DISPLAY": "wayland-1"}
 	for name, c := range map[string]struct {
-		drivers []string
-		nvidia  bool
-		env     map[string]string
-		want    bool
+		drivers  []string
+		nvidia   string // the version of NVIDIA's own driver
+		env      map[string]string
+		want     bool
+		renderer string
 	}{
-		"Intel":             {[]string{"i915"}, false, nil, true},
-		"AMD and Intel":     {[]string{"amdgpu", "xe"}, false, nil, true},
-		"another card":      {[]string{"nouveau"}, false, nil, true},
-		"NVIDIA":            {[]string{"nvidia"}, true, nil, false},
-		"NVIDIA beside it":  {[]string{"i915"}, true, nil, false},
-		"a virtual machine": {[]string{"virtio-pci"}, false, nil, false},
-		"no card":           {nil, false, nil, false},
-		"started again":     {[]string{"i915"}, false, map[string]string{"GSK_RENDERER": "vulkan"}, true},
-		"the user's choice": {[]string{"i915"}, false, map[string]string{"GSK_RENDERER": "cairo"}, false},
+		"Intel":                 {[]string{"i915"}, "", nil, true, "vulkan"},
+		"AMD and Intel":         {[]string{"amdgpu", "xe"}, "", nil, true, "vulkan"},
+		"another card":          {[]string{"nouveau"}, "", nil, true, "vulkan"},
+		"NVIDIA":                {[]string{"nvidia"}, "620.85.02\n", wayland, true, "gl"},
+		"an old NVIDIA":         {[]string{"nvidia"}, "580.95.05\n", wayland, false, "gl"},
+		"NVIDIA under X11":      {[]string{"nvidia"}, "620.85.02\n", nil, false, "gl"},
+		"NVIDIA beside it":      {[]string{"i915", "nvidia"}, "620.85.02\n", wayland, false, "gl"},
+		"NVIDIA not in use":     {[]string{"i915"}, "620.85.02\n", wayland, false, "gl"},
+		"NVIDIA without a node": {nil, "620.85.02\n", wayland, false, "gl"},
+		"NVIDIA started again":  {[]string{"nvidia"}, "620.85.02\n", map[string]string{"WAYLAND_DISPLAY": "wayland-1", "GSK_RENDERER": "gl"}, true, "gl"},
+		"NVIDIA with Vulkan":    {[]string{"nvidia"}, "620.85.02\n", map[string]string{"WAYLAND_DISPLAY": "wayland-1", "GSK_RENDERER": "vulkan"}, false, "gl"},
+		"a virtual machine":     {[]string{"virtio-pci"}, "", nil, false, "vulkan"},
+		"no card":               {nil, "", nil, false, "vulkan"},
+		"started again":         {[]string{"i915"}, "", map[string]string{"GSK_RENDERER": "vulkan"}, true, "vulkan"},
+		"the user's choice":     {[]string{"i915"}, "", map[string]string{"GSK_RENDERER": "cairo"}, false, "vulkan"},
 	} {
 		root := t.TempDir()
 		for i, driver := range c.drivers {
@@ -211,13 +219,17 @@ func TestDrawingOnTheGraphicsCard(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if c.nvidia {
-			if err := os.MkdirAll(filepath.Join(root, "sys/module/nvidia"), 0o755); err != nil {
+		if c.nvidia != "" {
+			module := filepath.Join(root, "sys/module/nvidia")
+			if err := errors.Join(os.MkdirAll(module, 0o755), os.WriteFile(filepath.Join(module, "version"), []byte(c.nvidia), 0o644)); err != nil {
 				t.Fatal(err)
 			}
 		}
 		if got := cardWorks(root, func(name string) string { return c.env[name] }); got != c.want {
 			t.Errorf("%s: got %v", name, got)
+		}
+		if got := rendererFor(root); got != c.renderer {
+			t.Errorf("%s: got the renderer %s", name, got)
 		}
 	}
 }
