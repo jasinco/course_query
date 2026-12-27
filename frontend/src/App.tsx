@@ -10,7 +10,7 @@ import {framed, importFile, openImport, setFramed, syllabus} from './dialogs';
 import {HEAD} from './import';
 import {askOdds, askOffer, oddsKey, offerKey} from './odds';
 import {plan, planned} from './plan';
-import {scrollKey} from './scroll';
+import {scrollKey, smoothWheel} from './scroll';
 import {activeClass, classKey, setFree} from './search';
 import {className, findClass, lost, send, sendOwn, setLost} from './server';
 import {stars} from './stars';
@@ -68,6 +68,7 @@ function Planner() {
 
   onSettled(() => {
     const listeners = new AbortController(), {signal} = listeners;
+    smoothWheel(signal);
     addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); }, {signal});
     addEventListener('drop', e => { const file = e.dataTransfer?.files[0]; if (file) { e.preventDefault(); importFile(file); } }, {signal});
     // Pasting the plugin's text anywhere opens the box with it, even from the search box.

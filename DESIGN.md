@@ -185,6 +185,7 @@ Fields and rows are square. Small things are slightly rounded, like a tile edge:
 - All rows are equally high (112px, or 148px on a phone) and each line of text is cut with an ellipsis. So the list has its full length from the start, the scrollbar reaches any course, and only the rows near the view are drawn.
 - While the list is scrolled, small print over 門課 says which course is at the top, and a button leads back up. The timetable shows nothing of the rows that pass under a resting mouse.
 - Page Up, Page Down, Space, Home, End and the arrows always scroll something: the side under the mouse, or else the list.
+- In the window on Linux, a spring moves whatever the wheel of a mouse or a key scrolls, and keeps its speed from one notch to the next. WebKitGTK alone starts and stops with each notch. Touchpads and other browsers keep their own movement, and nothing glides for those who ask for less motion.
 
 ### Star
 - An outline in the softer ink; solid ink once it is on. It has no colour of its own, because on this page a colour says something about the timetable.
